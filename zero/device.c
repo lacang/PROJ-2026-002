@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 // CardputerZero 离线宿主。依据 Linux fbdev/evdev ABI 和 QuickJS-NG API。
 // 默认读键盘、写屏幕，--replay 仅向 stdout 写 PPM，不打开设备。
 #include <quickjs.h>
@@ -30,8 +31,9 @@ static void die(const char *message) {
 }
 
 // 仅命令行回放使用固定序列，交互模式直接取内核随机源。
-static int replay;
+static int replay,lab;
 #include "storage.h"
+#include "runtime.h"
 static JSValue entropy(JSContext *ctx,JSValueConst self,int argc,JSValueConst *args){
     static uint32_t seed=17;
     uint32_t word;
@@ -43,7 +45,7 @@ static JSValue entropy(JSContext *ctx,JSValueConst self,int argc,JSValueConst *a
 static void blit(int x,int y,int id,int w,int h){
     int reverse=id>=100;
     if(reverse)id-=100;
-    if(id<0||id>=81)die("Unknown image");
+    if(id<0||id>=92)die("Unknown image");
     const unsigned char *entry=art+8*id;
     uint32_t off;
     uint16_t width,height;
@@ -54,6 +56,7 @@ static void blit(int x,int y,int id,int w,int h){
     for(int j=0;j<h;j++)for(int i=0;i<w;i++){
         int pos=j*w+i;
         const unsigned char *p=art+off+3*(reverse?w*h-1-pos:pos);
+        if(id>=81&&id<=90&&p[0]==16&&p[1]==19&&p[2]==36)continue;
         rgb[y+j][x+i]=(p[0]<<16)|(p[1]<<8)|p[2];
     }
 }
@@ -121,7 +124,7 @@ static unsigned char *fb;
 static int reverse;
 static void screen(void){
     const char *path=getenv("LV_LINUX_FBDEV_DEVICE");
-    int fd=open(path?path:"/dev/fb0",O_RDWR);
+    int fd=open(path?path:"/dev/fb0",O_RDWR|O_CLOEXEC);
     if(fd<0||ioctl(fd,FBIOGET_VSCREENINFO,&v)||ioctl(fd,FBIOGET_FSCREENINFO,&f))
         die("Cannot access framebuffer");
     unsigned b=v.bits_per_pixel/8;
@@ -158,7 +161,7 @@ static int keyboard(void){
         snprintf(event,sizeof(event),"/dev/input/event%d",i-3);
         const char *path=i<3?paths[i]:event;
         if(!path)continue;
-        int fd=open(path,O_RDONLY|O_NONBLOCK);
+        int fd=open(path,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
         if(fd<0)continue;
         unsigned char bits[KEY_MAX/8+1]={0};
         #define HAS(k) (bits[(k)/8]&(1<<((k)%8)))
@@ -178,6 +181,7 @@ static char key(int code){
         case KEY_BACKSPACE:return 'B';
         case KEY_UP:case KEY_LEFT:case KEY_Z:return 'Z';
         case KEY_DOWN:case KEY_RIGHT:case KEY_C:return 'C';
+        case KEY_Q:return 'Q';case KEY_D:return 'D';
         case KEY_S:return 'S';
         case KEY_R:return 'R';
         default:return 0;
@@ -196,7 +200,11 @@ static void check(JSContext *ctx,JSValue value){
 }
 int main(int argc,char **argv){
     replay=argc==3&&!strcmp(argv[1],"--replay");
-    if(argc!=1&&!replay)die("Usage: qintian [--replay KEYS]");
+    lab=argc==2&&!strcmp(argv[1],"--lab");
+    if(argc!=1&&!replay&&!lab)die("Usage: qintian [--replay KEYS | --lab]");
+    signal(SIGPIPE,SIG_IGN);
+    signal(SIGTERM,stopSignal);signal(SIGINT,stopSignal);signal(SIGHUP,stopSignal);
+    atexit(cleanup);
     JSRuntime *rt=JS_NewRuntime();
     JS_SetMaxStackSize(rt,2048*1024);
     JSContext *ctx=JS_NewContext(rt);
@@ -207,7 +215,11 @@ int main(int argc,char **argv){
     check(ctx,JS_Eval(ctx,script,script_end-script,"app.js",JS_EVAL_TYPE_GLOBAL));
     JSValue step=JS_GetPropertyStr(ctx,root,"step");
     struct pollfd kb={-1,POLLIN,0};
-    if(!replay){kb.fd=keyboard();screen();}
+    if(!replay){
+        JS_SetPropertyStr(ctx,root,"device",JS_NewCFunction(ctx,bridge,"device",2));
+        if(lab){if(!enableDebug())die("Debug session busy");}
+        else {kb.fd=keyboard();screen();}
+    }
     char k[2]={0};
     const char *keys=replay?argv[2]:"";
     for(;;){
@@ -216,6 +228,7 @@ int main(int argc,char **argv){
         JSValue result=JS_Call(ctx,step,root,2,args);
         JS_FreeValue(ctx,args[0]);JS_FreeValue(ctx,args[1]);
         int done=JS_IsBool(result)&&JS_ToBool(ctx,result);
+        lastError=JS_IsString(result);
         check(ctx,result);
         if(done)break;
         if(replay){
@@ -225,15 +238,23 @@ int main(int argc,char **argv){
                 for(int b=16;b>=0;b-=8)putchar(rgb[y][x]>>b);
             break;
         }
-        refresh();
+        frameNo++;
+        if(!lab)refresh();
         k[0]=0;
-        while(!k[0]&&time(NULL)/60==t/60){
-            int ready=poll(&kb,1,1000);
-            if(ready<0||kb.revents&(POLLERR|POLLHUP|POLLNVAL))die("Keyboard unavailable");
+        while(!stopRequested&&!k[0]){
+            struct pollfd fds[]={kb,{debugfd,POLLIN,0}};
+            int ready=poll(fds,2,500);
+            if(ready<0&&errno==EINTR)continue;
+            if(ready<0||fds[0].revents&(POLLERR|POLLHUP|POLLNVAL))die("Keyboard unavailable");
+            if(debugfd>=0&&seconds()>=debugEnd){endDebug();break;}
+            if(fds[1].revents&POLLIN)k[0]=debugRequest();
             struct input_event e;
-            if(ready&&read(kb.fd,&e,sizeof(e))==sizeof(e)&&e.type==EV_KEY&&e.value==1)
-                k[0]=key(e.code);
+            if(!k[0]&&(fds[0].revents&POLLIN)&&read(kb.fd,&e,sizeof(e))==sizeof(e)
+                &&e.type==EV_KEY&&e.value==1)k[0]=key(e.code);
+            if(time(NULL)/60!=t/60)break;
+            if((watch||phonefd>=0||!strcmp(viewName,"tools"))&&time(NULL)!=t)break;
         }
+        if(stopRequested||(lab&&debugfd<0))break;
     }
     JS_FreeValue(ctx,step);JS_FreeValue(ctx,root);
     JS_FreeContext(ctx);JS_FreeRuntime(rt);

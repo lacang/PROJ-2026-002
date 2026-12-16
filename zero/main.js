@@ -1,3 +1,5 @@
+import {showShare,shareKey,renderShare} from './share.js'
+import {liveKey,watch,toolsPage} from './watch.js'
 // CardputerZero 键盘状态机与绘图。排盘均取自本仓 liuyao-core。
 // boot 后由宿主调用 step(key, epochMs)，仅绘图，不保存个人数据。
 import { solarToSiZhu } from '../liuyao-core/src/calendar.ts'
@@ -6,7 +8,7 @@ import { meiHuaByNumbers } from '../liuyao-core/src/meihua.ts'
 import { paiBazi } from '../liuyao-core/src/bazi.ts'
 import { meridianFromClock } from '../liuyao-core/src/meridian.ts'
 
-import {s,ink,dim,paper,panel,gold,jade,lilac,accents,accent,header,foot,text,rect,center,tile,image,go,stamp,pretty,date} from './ui.js'
+import {s,ink,dim,paper,panel,gold,jade,lilac,accents,rose,header,foot,text,rect,center,tile,image,go,stamp,pretty,date} from './ui.js'
 import {openQi,openZi,chartKey,renderStars} from './stars.js'
 import {save,library,recordsKey,renderRecords} from './records.js'
 import {openTarot,tarotKey,renderTarot} from './tarot.js'
@@ -33,7 +35,7 @@ function home(){
     })
     const m=meridianFromClock(d.hour,d.minute)
     center(160,122,m.meridian+'    '+m.range.replace('–',' - '),jade,14)
-    return foot('0 设时     R 现在     ESC 首页')
+    return foot('0 设时    R 现在    Q 扫码    ESC')
   }
   text(10,59,a.lunarText,paper,14)
   text(160,59,'空 '+a.xunKong.join(''),gold,14)
@@ -42,7 +44,7 @@ function home(){
     text(x+32,y+6,label)
     text(x+80,y+8,String(i+1),accents[i],14)
   })
-  center(160,152,'OK 历法  7 藏盘  0 设时  R 现在  ESC',dim,14)
+  center(160,152,'OK 历法  7 藏盘  8 时钟  9 设备  0 设时',dim,14)
 }
 function yao(x,y,w,yang,color){
   if(yang)rect(x,y,w,5,color)
@@ -83,7 +85,7 @@ function chart(){
       text(287,y,v.shiYing||'',jade)
     })
   }
-  foot('Z/C 翻页   退格 改爻   S 存   ESC')
+  foot('Z/C 翻页  退格 改爻  Q 扫码  S 存')
 }
 function bazi(){
   const b=s.bazi
@@ -106,7 +108,7 @@ function bazi(){
       center(x,y+17,v.ganZhi,gold,23)
     })
   }
-  foot('Z/C 四柱与大运   S 存   ESC 首页')
+  foot('Z/C 大运    Q 扫码   S 存    ESC')
 }
 function plum(){
   const m=s.plum
@@ -120,9 +122,13 @@ function plum(){
     center(x,99,'下 '+g.lower.gua+g.lower.wuXing,jade,14)
   })
   center(160,123,'体 '+m.ti.gua+m.ti.wuXing+'    用 '+m.yong.gua+m.yong.wuXing,gold)
-  foot('OK 重新报数    S 存    ESC 首页')
+  foot('OK 报数    Q 扫码    S 存    ESC')
 }
 function render(){
+  if(typeof device==='function')device('view',s.share?'share':s.view)
+  if(s.share){image(1);return renderShare()}
+  if(s.view==='watch'){image(1);return watch()}
+  if(s.view==='tools'){image(1);return toolsPage()}
   if(s.view!=='home')image(1)
   if(['records','delete'].includes(s.view))return renderRecords()
   if(s.view.startsWith('tarot'))return renderTarot()
@@ -154,6 +160,9 @@ function render(){
   foot('OK 确认    退格 修改    ESC 首页')
 }
 function input(k){
+  if(s.share)return shareKey(k)
+  if(k==='Q')return showShare()
+  if(['watch','tools'].includes(s.view))return liveKey(k)
   const digit=/^[0-9]$/.test(k)
   if(['records','delete'].includes(s.view))return recordsKey(k)
   if(k==='S'&&s.view!=='home')return save()
@@ -185,6 +194,8 @@ function input(k){
     if(digit)s.mode=+k
     if(k==='3'){s.at=s.now;go('upper')}
     if(k==='7')return library()
+    if(k==='8'){s.quiet=false;go('watch')}
+    if(k==='9'){s.mode=0;go('tools')}
     if(k==='6')return openTarot()
     if(k==='O'&&date(s.now).year>=1901&&date(s.now).year<=2099)go('calendar')
     if(k==='4')return openQi()
@@ -227,12 +238,13 @@ function input(k){
   else {s.plum=meiHuaByNumbers(+s.first,+s.field);go('plum',s.field)}
 }
 globalThis.step=(k,t)=>{
-  s.now=s.fixed||stamp(t)
+  s.live=stamp(t);s.now=s.fixed||s.live
   if(k)s.error=''
   try{
     if(input(k)===true)return true
-    s.now=s.fixed||stamp(t)
+    s.live=stamp(t);s.now=s.fixed||s.live
     render()
+    if(!s.share&&s.view!=='tools'&&typeof device==='function'&&device('debugLeft','')>0)rect(0,0,5,5,rose)
   }catch(e){
     rect(0,0,320,170,ink)
     center(160,70,'计算失败，请核对输入',gold)

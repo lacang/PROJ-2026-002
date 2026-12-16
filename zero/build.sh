@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 umask 022
 mkdir -p build
 deps=../liuyao-core/node_modules
+if [[ ! -f node_modules/qrcode-generator/dist/qrcode.mjs ]]; then npm ci --ignore-scripts --no-audit --no-fund; fi
 "$deps/.bin/esbuild" main.js --bundle --platform=neutral --main-fields=module,main \
   --banner:js="globalThis.console ??= {log(){},warn(){},error(){},info(){},debug(){}};" --format=iife --charset=utf8 --outfile=build/app.js --metafile=build/meta.json
 node test.cjs
@@ -31,10 +32,14 @@ trap 'rm -rf "$stage"' EXIT
 chmod 755 "$stage"
 install -Dm644 control "$stage/DEBIAN/control"
 install -Dm755 build/qintian "$stage/usr/bin/qintian"
+install -Dm755 qintian-debug "$stage/usr/bin/qintian-debug"
+install -Dm644 phone.py "$stage/usr/share/qintian-zero/phone.py"
 install -Dm644 qintian.desktop "$stage/usr/share/APPLaunch/applications/qintian.desktop"
 install -Dm644 build/qintian.png "$stage/usr/share/APPLaunch/share/images/qintian.png"
 doc="$stage/usr/share/doc/qintian-zero"
 install -Dm644 README.md "$doc/README.md"
+install -m644 /usr/share/doc/fonts-dejavu-core/copyright "$doc/DejaVu.txt"
+install -m644 QR-LICENSE.txt "$doc/QR-LICENSE.txt"
 install -m644 "$qjs/LICENSE" "$doc/QuickJS-NG.txt"
 install -m644 ../liuyao-core/src/vendor/bigfish-qimen/LICENSE "$doc/bigfish-qimen.txt"
 for dep in lunar-javascript mingpan iztro lunar-typescript lunar-lite i18next dayjs; do

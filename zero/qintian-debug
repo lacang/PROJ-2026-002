@@ -1,0 +1,48 @@
+#!/usr/bin/python3 -I
+"""SSH 调试客户端。只连接本 UID 手动开启的钦天监，不访问全局桌面或键盘。"""
+import argparse
+import binascii
+import os
+import socket
+import struct
+import sys
+import zlib
+
+def chunk(tag,data):
+    return struct.pack('>I',len(data))+tag+data+struct.pack('>I',binascii.crc32(tag+data))
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command',choices=['status','screen','key'])
+    parser.add_argument('button',nargs='?')
+    args=parser.parse_args()
+    cmd=args.command
+    if cmd=='key':
+        k=(args.button or '').upper()
+        k={'ENTER':'O','OK':'O','ESC':'E','BACK':'B','LEFT':'Z','RIGHT':'C'}.get(k,k)
+        if len(k)!=1 or k not in '0123456789ZCOEBRSQ':
+            parser.error('Use 0-9, Z, C, OK, ESC, BACK, R, S or Q')
+        cmd+=' '+k
+    elif args.button:parser.error('Unexpected argument')
+    with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as client:
+        client.settimeout(10)
+        client.connect('\0qintian-zero.'+str(os.getuid()))
+        client.sendall(cmd.encode())
+        if cmd!='screen':
+            reply=client.recv(512)
+            if not reply:raise OSError('empty reply')
+            sys.stdout.buffer.write(reply)
+            return
+        rows=[]
+        for _ in range(170):
+            row=client.recv(960)
+            if len(row)!=960:raise OSError('short frame')
+            rows.append(b'\0'+row)
+        header=struct.pack('>IIBBBBB',320,170,8,2,0,0,0)
+        sys.stdout.buffer.write(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+
+            chunk(b'IDAT',zlib.compress(b''.join(rows)))+chunk(b'IEND',b''))
+
+if __name__=='__main__':
+    try:main()
+    except OSError as exc:
+        sys.exit('请在掌机钦天监首页按 9 再按 D 开启调试，或单独运行 qintian --lab。'+str(exc))

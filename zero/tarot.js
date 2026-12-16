@@ -91,7 +91,7 @@ function face(){
   rows.slice(0,s.page?4:5).forEach((line,i)=>text(97,(s.page?79:62)+i*17,line,i?dim:paper,14))
   if(library)return foot('Z/C 换牌   R 正逆   OK 图景   ESC')
   const action=t.index+1<t.cards.length?'后张':t.cards.length<t.spread.count?'选牌':'全阵'
-  foot('OK '+action+'   Z/C 回看   R 图景   ESC')
+  foot('OK '+action+'  Z/C 回看  R 图景  Q 码  ESC')
 }
 function summary(){
   const t=s.table
@@ -105,7 +105,7 @@ function summary(){
     text(192,y+6,deck[id].name,paper,14)
     text(273,y+6,reverse?'逆位':'正位',reverse?rose:jade,14)
   })
-  foot('Z/C 选牌   OK 细看   S 存   ESC 牌阵')
+  foot('Z/C 选牌  OK 细看  Q 扫码  S 存  ESC')
 }
 export function renderTarot(){
   if(s.view==='tarot')return select()

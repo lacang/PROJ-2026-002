@@ -1,18 +1,18 @@
-# 钦天监 · CardputerZero 0.2.0
+# 钦天监 · CardputerZero 0.3.0
 
-适用于 M5Stack CardputerZero 原厂 ARM64 Linux、320×170 屏和实体键盘。已在 QEMU 回放，未实机验证。ESP32 版 Cardputer 不能使用这个包。无需浏览器、网络、账号、Node、传感器或后台服务。所有计算、字模、78 张韦特牌图均随程序安装。
+适用于 M5Stack CardputerZero 原厂 ARM64 Linux、320×170 屏和实体键盘。支持本机运行、离线回放与通过 SSH 调试。ESP32 版 Cardputer 不能使用这个包。排盘无需浏览器、网络、账号、Node、传感器或后台服务。取盘助手和调试命令使用系统 Python 3。所有计算、字模、78 张韦特牌图均随程序安装。
 
 ## 安装、升级与卸载
 
-把 deb 传到掌机的测试系统，先用 `dpkg --print-architecture` 确认是 arm64，检查 /dev/fb0 和 /dev/input 可用。0.1.0 可以直接升级，在包所在目录执行
+把 deb 传到掌机的测试系统，先用 `dpkg --print-architecture` 确认是 arm64，检查 /dev/fb0 和 /dev/input 可用。0.1.0 和 0.2.0 可以直接升级，在包所在目录执行
 
 ```sh
-sudo dpkg -i ./qintian-zero_0.2.0-1_arm64.deb
+sudo dpkg -i ./qintian-zero_0.3.0-1_arm64.deb
 ```
 
 重新载入原厂启动器列表，打开 Qintian（钦天监）。入口位于 /usr/share/APPLaunch/applications/qintian.desktop。仅在能独占屏幕时直接运行 /usr/bin/qintian。显示倒置时可试 `QINTIAN_FLIP=1 /usr/bin/qintian`。支持 LV_LINUX_FBDEV_DEVICE、APPLAUNCH_LINUX_KEYBOARD_DEVICE 和 LV_LINUX_KEYBOARD_DEVICE。
 
-退出后以 `sudo dpkg -r qintian-zero` 卸载。卸载不删除个人藏盘。若要回退可重新安装 0.1.0 的 deb，旧程序无法查看新版记录。
+退出后以 `sudo dpkg -r qintian-zero` 卸载。卸载不删除个人藏盘。若要回退可重新安装 0.2.0 的 deb，藏盘格式不变。
 
 ## 首页与时间
 
@@ -26,9 +26,36 @@ sudo dpkg -i ./qintian-zero_0.2.0-1_arm64.deb
 6. **塔罗**　1 至 9 选牌阵，R 切换仅正位或含逆位，OK 洗牌。单张、时间流、现状建议结果、凯尔特十字、六芒星、双人关系、二择一、周运、十二宫均可用。按剩余牌数输入位置或 Z/C 移动，OK 取牌，再按 OK 翻开，R 看图景。继续 OK 选择下一张，全部翻完后 OK 回看全阵。回看不重新抽牌。选阵页按 0 进入 78 张图鉴，1 至 5 跳到大牌、权杖、圣杯、宝剑、星币，Z/C 浏览，R 切正逆，OK 看图景。牌图来自 Pamela Colman Smith 绘制的 1909 年韦特牌，中文牌义为原项目整理。
 7. **本机藏盘**　在任意完整结果按 S 才保存，最多 24 条，重复记录不写入，满额不覆盖。首页 7 进入，Z/C 选择，OK 打开，退格后 OK 确认删除。保存在当前用户的 `~/.qintian-zero-v1.json`，文件为明文，权限 0600。记录包含必要的时间、性别、输入或完整牌阵与正逆位，不含个人姓名。紫微只保存本命输入，回看时运限按当次首页时间重新计算。未按 S 的结果在退出时丢弃。不会读网页版出生配置或历史。
 
+8. **常亮时钟**　Z/C 或 OK 切换大字农历、指针经络、四柱日历，8 隐藏或恢复提示，ESC 返回。始终显示当前北京时间，保留原排盘设时。仅时钟页维持原厂背光，电量读数 ≤10% 时暂停，离开页面恢复原亮度。不会改变系统休眠设置。
+9. **设备与快捷键**　查看操控提示，D 开关无线调试，ESC 回首页。
+
+## 扫码复制
+
+在六爻、八字、梅花、奇门、紫微或已翻开的塔罗结果按 Q。历法、时钟、塔罗图鉴、本机藏盘打开后的结果也可用。奇门导出九宫，紫微包含十二宫，在运限页另带查询日期与运限，塔罗只含已翻开的牌。无需先保存。
+
+- 手机与掌机连接同一可信 Wi-Fi，扫码后用浏览器打开，点「复制全部盘面」。若系统阻止复制，长按选中文字手动复制。保持二维码页打开直到手机加载完成。
+- R 在 Wi-Fi 和 Tailscale 专网之间切换。需手机也在对应网络且设备之间可互访。Wi-Fi 使用局域网 HTTP 明文，敏感内容建议使用专网或离线方式。持有链接且网络可达者可以读取本次盘面。
+- 仅按需开启，随机端口与随机链接，只提供当次文本。3 分钟到期，切换方式、退出扫码页或退出程序立即关闭原链接。OK 重新生成。已打开的手机页面仍有文字。
+- 再按 Q 改用离线文字码，无 Wi-Fi 自动回落。Z/C 逐段切换，按编号顺序拼接各段文字，长盘建议用同网方式一次获取。ESC 回到原盘。
+
+## 无线调试
+
+掌机首页 9 → D 开启 10 分钟，左上角粉色标记提示正在调试。再次进入 9 按 D 或退出程序即可提前关闭。使用运行钦天监的同一 Linux 账号，连接原有 SSH。无需开新的调试网络端口。以下将 HOST 换成掌机的局域网地址或专网名。
+
+```sh
+ssh admin@HOST qintian-debug status
+ssh admin@HOST qintian-debug screen > frame.png
+ssh admin@HOST qintian-debug key 4
+ssh admin@HOST qintian-debug key ESC
+```
+
+status 返回页面、帧数、剩余秒数、常亮状态、最近渲染错误标记、电量和亮度。screen 仅截取本程序画面，可能含盘面或有效的二维码。key 支持数字、Z/C、OK、ESC、BACK、R、S、Q，按键可更改藏盘，请仅在信任的账号下开启。无法远程按 D 续期。
+
+独立测试可在一个 SSH 窗口运行 `qintian --lab`，另一个窗口执行以上命令。该模式自动开启限时调试，使用内存藏盘，模拟常亮，不接管屏幕或键盘。首页 ESC 或调试到期退出。使用完请关闭。
+
 ## 离线预览
 
-下载 qintian-zero.html 后用浏览器打开，点击键盘或直接按实体键。首页 ESC 重新开始。浏览器以 localStorage 单独保存，若浏览器限制本地文件存储会提示无法保存。与掌机互不同步。
+下载 qintian-zero.html 后用浏览器打开，点击键盘或直接按实体键。首页 ESC 重新开始。浏览器以 localStorage 单独保存，若浏览器限制本地文件存储会提示无法保存。与掌机互不同步。Q 展示离线码和可复制全文。预览不控制背光，也不开启网络服务或调试。
 
 ## 构建与验证
 
@@ -37,10 +64,12 @@ sudo dpkg -i ./qintian-zero_0.2.0-1_arm64.deb
 ```sh
 (cd liuyao-core && npm ci --replace-registry-host=always --registry=https://registry.npmjs.org)
 cd zero
-python -m pip install ziglang==0.13.0 Pillow playwright
+python -m pip install ziglang==0.13.0 Pillow playwright zxing-cpp
 bash build.sh
 python replay.py
 python compare.py
+python test_share.py
+python test_preview.py
 ```
 
-build.sh 从当前内核构建，运行 Node 状态测试并生成 deb 及 HTML。replay.py 解出成品 ARM64 程序，按固定时间和按键回放，输出逻辑画布。compare.py 断网逐像素比对。交互时用 Linux 内核或浏览器随机源洗牌，固定随机序列只用于回放。真实屏幕、启动器、输入节点、性能与退出尚待实机验证。
+build.sh 从当前内核构建，运行 Node 状态测试并生成 deb 及 HTML。replay.py 解出成品 ARM64 程序，按固定时间和按键回放，输出逻辑画布。compare.py 断网逐像素比对。交互时用 Linux 内核或浏览器随机源洗牌，固定随机序列只用于回放。实机测试范围见 QA.md。

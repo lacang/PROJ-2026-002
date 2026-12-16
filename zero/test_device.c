@@ -43,6 +43,7 @@ int main(void){
     assert(key(KEY_S)=='S'&&key(KEY_0)=='0'&&key(KEY_BACKSPACE)=='B');
     assert(key(KEY_ESC)=='E'&&key(KEY_ENTER)=='O'&&key(KEY_OK)=='O');
     assert(key(KEY_LEFT)=='Z'&&key(KEY_RIGHT)=='C'&&key(KEY_R)=='R');
+    assert(key(KEY_Q)=='Q'&&key(KEY_D)=='D');
     puts("PASS · 12 framebuffer layouts and keyboard map");
     return 0;
 }

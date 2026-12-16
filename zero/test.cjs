@@ -121,3 +121,31 @@ stored='not json'
 assert.match(run('EE7'),/无法读取/)
 assert.match(run('E4S'),/未保存/)
 assert.equal(stored,'not json')
+
+let payload='',remaining=180,debug=0
+ctx.device=(op,data)=>{
+  if(op==='wifi'||op==='tail'){payload=data;return 'http://192.168.0.10:50000/sample'}
+  if(op==='plain')payload=''
+  if(op==='left')return remaining
+  if(op==='battery')return 100
+  if(op==='watch')return 1
+  if(op==='debug')debug=debug?0:600
+  if(op==='debug'||op==='debugLeft')return debug
+  return 0
+}
+assert.match(run('Q'),/同一 Wi-Fi/)
+assert.match(payload,/时家奇门/)
+assert.match(run('R'),/Tailnet/)
+remaining=0
+assert.match(run(''),/分享已结束/)
+assert.match(run('Q'),/离线文字/)
+assert.equal(payload,'')
+assert.match(run('C'),/2 \/ /)
+assert.match(run('EE0200001010000O8'),/2026-10-26/)
+assert.match(run('8'),/100%/)
+assert.doesNotMatch(run('C'),/换页/)
+assert.match(run('C'),/日空/)
+assert.match(run('E'),/2000-01-01/)
+assert.match(run('9D'),/600 秒/)
+assert.match(run('D'),/开启无线调试/)
+console.log('PASS · 取盘切换与过期、实时独立时钟、静默切页、设备调试开关')

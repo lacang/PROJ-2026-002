@@ -1,0 +1,6 @@
+{
+  "name":"qintian-zero",
+  "private":true,
+  "version":"0.3.0",
+  "dependencies":{"qrcode-generator":"2.0.4"}
+}

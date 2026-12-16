@@ -32,7 +32,7 @@ from html import escape
 deps = Path('../liuyao-core/node_modules')
 with Path('build/qintian-zero.html').open('a') as page:
     page.write('<template id="third-party-notices">')
-    for path in [deps/'lunar-javascript/LICENSE',deps/'mingpan/LICENSE',
+    for path in [Path('QR-LICENSE.txt'),Path('/usr/share/doc/fonts-dejavu-core/copyright'),deps/'lunar-javascript/LICENSE',deps/'mingpan/LICENSE',
                  *(deps/name/'LICENSE' for name in ['iztro','lunar-typescript','lunar-lite','i18next','dayjs']),
                  Path('../liuyao-core/src/vendor/bigfish-qimen/LICENSE'),deps/'astronomy-engine/astronomy.js',Path('/usr/share/doc/fonts-noto-cjk/copyright')]:
         notice=path.read_text()

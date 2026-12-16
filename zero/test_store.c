@@ -7,7 +7,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-static int replay=0;
+static int replay=0,lab=0;
 #include "storage.h"
 int main(void){
     char home[]="/tmp/qintian-store-XXXXXX",path[PATH_MAX];

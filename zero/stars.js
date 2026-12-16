@@ -40,7 +40,7 @@ function qi(){
       text(x+80,y+19,v.earthStem,on?ink:lilac,14)
       if(v.jiGanStem)text(x+65,y+2,v.jiGanStem,on?ink:rose,14)
     })
-    return foot('1-9 进宫   OK 详情   0 局况   S 存')
+    return foot('1-9 进宫  0 局况  Q 扫码  S 存')
   }
   if(s.page===2){
     header('奇门 · 拆补',pretty(s.at))
@@ -77,7 +77,7 @@ function ziMap(){
   const p=z.palaces[s.focus]
   center(160,62,p.name+'  '+p.decadalRange.join('-')+'岁',gold,14)
   center(160,85,p.majorStars.map(a=>a.name).join(' ')||'空宫',paper)
-  foot('Z/C 宫  OK 星  1 命盘  2 运限  S 存')
+  foot('Z/C 宫 OK 星 1 命盘 2 运限 Q 码 S 存')
 }
 function ziOverview(){
   const z=s.z
@@ -150,7 +150,7 @@ function yun(){
   const title=[y.decadal.isChildhood?'童限':'大限','流年','流月 '+y.monthly.monthLabel][s.page]
   header(title+'  '+scope.ganZhi,y.solarDate+'   虚岁 '+y.nominalAge)
   list(['命宫   '+scope.palaceName+' '+scope.palaceGanZhi+(s.page===0&&!scope.isChildhood?'   '+scope.range.join('-')+'岁':''),...huaRows(scope.hua)])
-  foot('Z/C 大限流年流月   0 改期   ESC 返回')
+  foot('Z/C 运限   0 改期   Q 扫码   ESC')
 }
 export function chartKey(k){
   if(s.view==='yun'){

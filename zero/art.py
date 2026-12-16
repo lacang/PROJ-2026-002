@@ -3,7 +3,7 @@ import math
 import json
 import struct
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 S = 4
 def canvas(w,h,color):
@@ -114,6 +114,19 @@ def pack():
             slot=Image.new('RGB',(78,134),'#141728')
             slot.paste(pic,((78-pic.width)//2,(134-pic.height)//2))
             sprites.append(slot)
+    # 十个等宽时钟数字，避免在掌机上栅格化大字号文字。
+    font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',80*S)
+    for digit in '0123456789':
+        glyph=canvas(59,86,'#101324')
+        ImageDraw.Draw(glyph).text((29.5*S,41*S),digit,font=font,fill='#fff7ed',anchor='mm')
+        sprites.append(finish(glyph))
+    night=Image.new('RGB',(320,170),'#101324')
+    night.paste(home.crop((0,0,320,81)).resize((320,146),Image.Resampling.LANCZOS))
+    shadow=Image.new('L',night.size)
+    for y in range(170):
+        ImageDraw.Draw(shadow).line((0,y,319,y),min(255,98+int(y*1.15)))
+    night.paste((16,19,36),(0,0,320,170),shadow)
+    sprites.append(night)
     with open('build/art.bin','wb') as f:
         off=8*len(sprites)
         for im in sprites:

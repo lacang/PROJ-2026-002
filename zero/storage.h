@@ -30,18 +30,18 @@ static int write_store(const char *path,const char *src,size_t size){
 static JSValue shelf(JSContext *ctx,JSValueConst self,int argc,JSValueConst *args){
     static char fake[MAX_STORE+1]="[]";
     char path[PATH_MAX];
-    if(!replay&&!store_path(path))return JS_NULL;
+    if(!replay&&!lab&&!store_path(path))return JS_NULL;
     if(argc){
         size_t len;
         const char *json=JS_ToCStringLen(ctx,&len,args[0]);
         if(!json)return JS_EXCEPTION;
         int ok=len<=MAX_STORE;
-        if(ok&&replay)memcpy(fake,json,len+1);
+        if(ok&&(replay||lab))memcpy(fake,json,len+1);
         else if(ok)ok=write_store(path,json,len);
         JS_FreeCString(ctx,json);
         return JS_NewBool(ctx,ok);
     }
-    if(replay)return JS_NewString(ctx,fake);
+    if(replay||lab)return JS_NewString(ctx,fake);
     int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     if(fd<0)return errno==ENOENT?JS_NewString(ctx,"[]"):JS_NULL;
     struct stat st;

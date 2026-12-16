@@ -1,3 +1,3 @@
 # 进度锚点
 
-[CardputerZero 0.2.0 离线体验版](recent_memory/project/zero.md) 独立构建，待真机验证。网页仍为 v136。
+[CardputerZero 0.3.0 掌机版](recent_memory/project/zero.md) 已安装，扫码、无线调试与三款时钟已接入，现场验证范围见 zero/QA.md。网页仍为 v136。
