@@ -6,8 +6,10 @@ umask 022
 mkdir -p build
 deps=../liuyao-core/node_modules
 "$deps/.bin/esbuild" main.js --bundle --platform=neutral --main-fields=module,main \
-  --format=iife --charset=utf8 --outfile=build/app.js --metafile=build/meta.json
+  --banner:js="globalThis.console ??= {log(){},warn(){},error(){},info(){},debug(){}};" --format=iife --charset=utf8 --outfile=build/app.js --metafile=build/meta.json
 node test.cjs
+"$deps/.bin/esbuild" deck.js --bundle --platform=node --outfile=build/deck.cjs
+node build/deck.cjs
 python assets.py
 qjs=${QJS:-"$PWD/build/quickjs"}
 if [[ ! -d "$qjs" ]]; then
@@ -34,7 +36,8 @@ install -Dm644 build/qintian.png "$stage/usr/share/APPLaunch/share/images/qintia
 doc="$stage/usr/share/doc/qintian-zero"
 install -Dm644 README.md "$doc/README.md"
 install -m644 "$qjs/LICENSE" "$doc/QuickJS-NG.txt"
-for dep in lunar-javascript mingpan; do
+install -m644 ../liuyao-core/src/vendor/bigfish-qimen/LICENSE "$doc/bigfish-qimen.txt"
+for dep in lunar-javascript mingpan iztro lunar-typescript lunar-lite i18next dayjs; do
   install -m644 "$deps/$dep/LICENSE" "$doc/$dep.txt"
 done
 sed -n '1,28p' "$deps/astronomy-engine/astronomy.js" > "$doc/astronomy-engine.txt"

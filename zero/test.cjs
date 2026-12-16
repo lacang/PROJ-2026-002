@@ -2,8 +2,10 @@
 const assert = require('node:assert/strict')
 const vm = require('node:vm')
 const fs = require('node:fs')
-let frame
-const ctx = {paint(x,y,c,n,v){
+let frame,stored='[]',artId
+let seed=17
+const ctx = {shelf(json){if(!json)return stored;stored=json;return true},entropy:()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed},paint(x,y,c,n,v){
+  if(c<0)artId=-1-c
   if(typeof v==='string'){
     assert(!/undefined|null|NaN/.test(v))
     assert(x>=0 && y>=0 && y+n<=170 && x+[...v].reduce((w,k)=>w+(k.charCodeAt(0)<128?Math.ceil(n/2):n),0)<=320,v)
@@ -14,13 +16,13 @@ vm.runInNewContext(fs.readFileSync('build/app.js','utf8'),ctx)
 const tick=Date.parse('2026-10-26T14:59Z')
 function run(keys,ms=tick){
   for(const key of keys||['']){
-    frame=[]
+    frame=[];artId=-1
     assert.equal(ctx.step(key,ms),false,keys+' '+key)
   }
   return frame.join('|')
 }
 assert.match(run(''),/22:59/)
-assert.match(run('',tick+60000),/甲戌/)
+assert.match(run('O',tick+60000),/甲戌/);run('E')
 assert.match(run('0202602301234O'),/无效/)
 assert.match(run('E0202610262330O'),/空 申酉/)
 assert.match(run('1O'),/录满/)
@@ -45,3 +47,77 @@ assert.match(run('E0209912312359O22C'),/大运/)
 assert.match(run('E'),/手动/)
 assert.equal(ctx.step('E',tick),true)
 console.log('PASS · 时钟、晚子时、异常输入、六爻、梅花、八字与退出')
+
+// 奇门金样沿用 test/qimen.test.ts，检查 9 宫均可直达。
+assert.match(run('0202601050800O4'),/阳遁1局.*冬至.*天蓬.*休门/)
+for(let i=1;i<=9;i++)assert.match(run(String(i)),new RegExp(i+'宫'))
+assert.match(run('0'),/值使.*2宫.*休门/)
+assert.match(run('EE0202610181200O40'),/丙午.*戊戌.*乙丑.*壬午.*申酉/)
+assert.match(run('OS'),/已存本机/)
+assert.match(run('S'),/已有此盘/)
+assert.match(run('ER7O'),/阴遁6局/)
+assert.match(run('E7BO'),/尚无/)
+assert.equal(stored,'[]')
+console.log('PASS · 奇门节气、伏吟、中五寄宫、九宫、跨时回看、删除')
+
+assert.match(run('E0202610261600O51'),/木三局.*武曲 天相/)
+assert.match(run('O'),/主星.*武曲 得.*天相 庙.*文昌 陷 化科/)
+assert.match(run('O'),/宫干飞化.*太阳.*武曲.*自化/)
+for(let i=0;i<12;i++){
+  run('C')
+  let pages=0
+  do{
+    pages++
+    assert(pages<14)
+    run('O')
+  }while(!frame.join('|').includes('1 命盘'))
+  run('O')
+}
+assert.match(run('E1'),/命主.*身主/)
+assert.match(run('2'),/童限/)
+assert.match(run('0202001011200O'),/早于出生/)
+assert.match(run('0202801011200OCC'),/流月/)
+assert.match(run('EE50200002292300O22C'),/流年.*丙午.*27/)
+assert.match(run('S'),/已存本机/)
+assert.match(run('EE7O'),/紫微.*女/)
+console.log('PASS · 紫微十二宫、星曜、四化、童限、运限改期与出生时间回看')
+
+assert.match(run('E60'),/愚者.*正位/)
+for(let i=0;i<78;i++){
+  assert.equal(artId,3+i)
+  assert.match(run('R'),/逆位/)
+  assert.equal(artId,103+i)
+  assert.match(run('O'),/牌面图景/)
+  run('ORC')
+}
+assert.match(run('E2O99O'),/请输入/)
+assert.match(run('BB13O'),/牌已落位/)
+assert.equal(artId,2)
+assert.match(run('EEO'),/正位|逆位/)
+assert.match(run('S'),/完整盘面/)
+run('EO')
+for(const [i,n] of [1,3,3,10,6,5,5,7,12].entries()){
+  if(i===0)run('R')
+  run(String(i+1)+'O')
+  const unique=new Set()
+  for(let j=0;j<n;j++){
+    assert.match(run('O'),/牌已落位/)
+    assert.match(run('O'),/正位/)
+    assert(artId>=3&&artId<=80)
+    unique.add(artId)
+    run('O')
+  }
+  assert.equal(unique.size,n)
+  assert.match(frame.join('|'),/全阵/)
+  for(let j=0;j<n;j++)run('C')
+  if(n===12){
+    const summary=frame.join('|')
+    assert.match(run('S'),/已存本机/)
+    assert.equal(run('EE7O'),summary)
+  }else run('E')
+}
+console.log('PASS · 78 张图鉴、正逆位、9 牌阵、无重复、翻牌、退出确认、整阵回看')
+stored='not json'
+assert.match(run('EE7'),/无法读取/)
+assert.match(run('E4S'),/未保存/)
+assert.equal(stored,'not json')

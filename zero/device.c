@@ -7,6 +7,7 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 #include <time.h>
+#include <sys/random.h>
 #include <poll.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -18,12 +19,43 @@
 static unsigned rgb[H][W];
 extern const char script[], script_end[];
 extern const unsigned font[];
+extern const unsigned char art[];
+asm(".pushsection .rodata\n.balign 4\nart:\n.incbin \"build/art.bin\"\n.popsection");
 asm(".pushsection .rodata\n.balign 4\nfont:\n.incbin \"build/font.bin\"\n"
     "script:\n.incbin \"build/app.js\"\nscript_end:\n.byte 0\n.popsection");
 static int failed;
 static void die(const char *message) {
     fprintf(stderr,"%s\n",message);
     exit(1);
+}
+
+// 仅命令行回放使用固定序列，交互模式直接取内核随机源。
+static int replay;
+#include "storage.h"
+static JSValue entropy(JSContext *ctx,JSValueConst self,int argc,JSValueConst *args){
+    static uint32_t seed=17;
+    uint32_t word;
+    if(replay)word=seed=1664525u*seed+1013904223u;
+    else if(getrandom(&word,sizeof word,0)!=sizeof word)
+        return JS_ThrowInternalError(ctx,"Entropy unavailable");
+    return JS_NewUint32(ctx,word);
+}
+static void blit(int x,int y,int id,int w,int h){
+    int reverse=id>=100;
+    if(reverse)id-=100;
+    if(id<0||id>=81)die("Unknown image");
+    const unsigned char *entry=art+8*id;
+    uint32_t off;
+    uint16_t width,height;
+    memcpy(&off,entry,4);
+    memcpy(&width,entry+4,2);
+    memcpy(&height,entry+6,2);
+    if(w!=width||h!=height||x<0||x+w>W||y<0||y+h>H)die("Invalid image size");
+    for(int j=0;j<h;j++)for(int i=0;i<w;i++){
+        int pos=j*w+i;
+        const unsigned char *p=art+off+3*(reverse?w*h-1-pos:pos);
+        rgb[y+j][x+i]=(p[0]<<16)|(p[1]<<8)|p[2];
+    }
 }
 
 static void glyph(unsigned ch,int x,int y,int n,unsigned color){
@@ -76,6 +108,7 @@ static JSValue paint(JSContext *ctx,JSValueConst self,int argc,JSValueConst *arg
         JS_FreeCString(ctx,str);
     }else{
         if(JS_ToInt32(ctx,&h,args[4]))return JS_EXCEPTION;
+        if(c<0){blit(x,y,-1-c,n,h);return JS_UNDEFINED;}
         if(x<0||y<0||n>W-x||h>H-y)die("Invalid rectangle");
         for(int j=0;j<h;j++)for(int i=0;i<n;i++)rgb[y+j][x+i]=c;
     }
@@ -143,8 +176,9 @@ static char key(int code){
         case KEY_ESC:return 'E';
         case KEY_ENTER:case KEY_KPENTER:case KEY_OK:return 'O';
         case KEY_BACKSPACE:return 'B';
-        case KEY_LEFT:case KEY_Z:return 'Z';
-        case KEY_RIGHT:case KEY_C:return 'C';
+        case KEY_UP:case KEY_LEFT:case KEY_Z:return 'Z';
+        case KEY_DOWN:case KEY_RIGHT:case KEY_C:return 'C';
+        case KEY_S:return 'S';
         case KEY_R:return 'R';
         default:return 0;
     }
@@ -154,16 +188,21 @@ static void check(JSContext *ctx,JSValue value){
         JSValue e=JS_GetException(ctx);
         die(JS_ToCString(ctx,e));
     }
-    if(JS_IsString(value))die(JS_ToCString(ctx,value));
+    if(JS_IsString(value)){
+        if(replay)die(JS_ToCString(ctx,value));
+        fprintf(stderr,"Cannot compute this input\n");
+    }
     JS_FreeValue(ctx,value);
 }
 int main(int argc,char **argv){
-    int replay=argc==3&&!strcmp(argv[1],"--replay");
+    replay=argc==3&&!strcmp(argv[1],"--replay");
     if(argc!=1&&!replay)die("Usage: qintian [--replay KEYS]");
     JSRuntime *rt=JS_NewRuntime();
     JS_SetMaxStackSize(rt,2048*1024);
     JSContext *ctx=JS_NewContext(rt);
     JSValue root=JS_GetGlobalObject(ctx);
+    JS_SetPropertyStr(ctx,root,"shelf",JS_NewCFunction(ctx,shelf,"shelf",1));
+    JS_SetPropertyStr(ctx,root,"entropy",JS_NewCFunction(ctx,entropy,"entropy",0));
     JS_SetPropertyStr(ctx,root,"paint",JS_NewCFunction(ctx,paint,"paint",5));
     check(ctx,JS_Eval(ctx,script,script_end-script,"app.js",JS_EVAL_TYPE_GLOBAL));
     JSValue step=JS_GetPropertyStr(ctx,root,"step");

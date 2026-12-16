@@ -1,5 +1,9 @@
 # 版本日志（CHANGELOG）
 
+## CardputerZero 0.2.0 · 独立离线体验版（未上线）
+
+新增奇门转盘、紫微斗数与运限、韦特 78 张与 9 牌阵。重绘掌机首页和分层读盘界面，增加用户主动保存的本机藏盘。仍独立于 app 和网页构建。操作与测试见 zero/README.md、zero/QA.md。
+
 ## CardputerZero 0.1.0 · 离线体验版（未上线）
 
 适配 320×170 键盘设备，新增独立 zero/ 目录，复用四项内核功能。验证见 zero/QA.md，构建与回放见 zero/README.md。
