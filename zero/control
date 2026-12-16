@@ -1,0 +1,8 @@
+Package: qintian-zero
+Version: 0.1.0-1
+Architecture: arm64
+Section: utils
+Priority: optional
+Maintainer: lacang <141352839+lacang@users.noreply.github.com>
+Description: Qintian offline almanac for M5Stack CardputerZero
+ Keyboard-operated calendar, Liuyao, Bazi and Meihua charts.

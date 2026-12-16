@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>钦天监 · CardputerZero</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07171e;color:#fff5dc;font:16px system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}
+main{width:min(100%,690px);padding:20px}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h1{font:600 26px serif;letter-spacing:.16em;margin:0}
+small{font:13px monospace;color:#74e3c4}
+canvas{width:100%;display:block;margin:20px 0;border:4px solid #25434c;border-radius:8px;image-rendering:pixelated}
+section{display:grid;gap:7px;grid-template-columns:repeat(5,1fr)}
+button{font:600 17px monospace;color:#fff5dc;background:#142e37;border:1px solid #264751;border-radius:6px;min-height:46px;cursor:pointer;touch-action:manipulation}
+button.action{color:#74e3c4}
+button:last-child{color:#ffc56d}
+button:active,button:hover{background:#29515c}
+footer{margin-top:20px;color:#aac5c8;font-size:14px}
+a{color:#ffc56d;text-decoration:underline;cursor:pointer}
+</style>
+<main>
+<header><h1>钦天监</h1><small>CardputerZero / 0.1.0</small></header>
+<canvas width="320" height="170" aria-label="掌机屏幕"></canvas>
+<section></section>
+<footer><span>支持键盘和点击 · Z / C 翻页 · Esc 返回</span><a href="">重新启动</a></footer>
+</main>
+<script>
+// 离线预览复用当次构建的应用和字模，按键仅在本页生效。
+const bytes=Uint8Array.from(atob('FONT_DATA'),c=>c.charCodeAt(0))
+const words=new Uint32Array(bytes.buffer,0,1),count=words[0]
+const index=new Map(Array.from(new Uint32Array(bytes.buffer,4,count),(ch,i)=>[ch,i]))
+const ctx=document.querySelector('canvas').getContext('2d')
+const image=ctx.createImageData(320,170)
+function pixel(x,y,c,a){
+  const offset=4*(y*320+x)
+  for(let i=0;i<3;i++){
+    const b=c>>(16-i*8)&255
+    image.data[offset+i]=Math.floor((b*a+image.data[offset+i]*(255-a))/255)
+  }
+  image.data[offset+3]=255
+}
+function paint(x,y,c,n,h){
+  if(typeof h==='number'){
+    for(let j=0;j<h;j++)for(let i=0;i<n;i++)pixel(x+i,y+j,c,255)
+    return
+  }
+  for(const letter of h){
+    const code=letter.charCodeAt(0)
+    let p=4*(count+1)+count*(n===14?0:n===17?196:485)+index.get(code)*n*n
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      const a=bytes[p++]
+      if(a)pixel(x+i,y+j,c,a)
+    }
+    x+=code<128?Math.ceil(n/2):n
+  }
+}
+</script>
+<script>
+/*APP_CODE*/
+</script>
+<script>
+function send(k){
+  if(step(k,Date.now())===true){location.reload();return}
+  ctx.putImageData(image,0,0)
+}
+const map={ArrowLeft:'Z',ArrowRight:'C',Enter:'O',Backspace:'B',Escape:'E',r:'R',z:'Z',c:'C'}
+onkeydown=e=>{
+  if(e.metaKey||e.altKey||e.ctrlKey)return
+  const k=map[e.key]||map[e.key.toLowerCase()]||(/^[0-9]$/.test(e.key)?e.key:null)
+  if(k){e.preventDefault();if(!e.repeat)send(k)}
+}
+for(const label of ['1','2','3','4','5','6','7','8','9','0','Z','C','R','退格','ESC','OK']){
+  const button=document.createElement('button')
+  button.textContent=label
+  button.onclick=()=>send(({'退格':'B',ESC:'E',OK:'O'})[label]||label)
+  if(label.length>1||isNaN(+label))button.className='action'
+  if(label==='OK')button.style.gridColumn='1/-1'
+  document.querySelector('section').append(button)
+}
+send('')
+setInterval(()=>send(''),60000)
+</script>
+</html>

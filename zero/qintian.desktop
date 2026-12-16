@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Qintian
+Name[zh_CN]=钦天监
+Exec=/usr/bin/qintian
+Icon=share/images/qintian.png
+Terminal=false
+Categories=Utility;
+StartupNotify=false
