@@ -28,10 +28,15 @@ export const KINDS = [
 export const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k.id, k.label]));
 export const KIND_MARK = Object.fromEntries(KINDS.map((k) => [k.id, k.mark]));
 
+/** 只接受普通对象条目：坏数组里的 null/数字/字符串/嵌套数组一律挡在排序与渲染之前 */
+function isCaseEntry(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
 function read() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(raw) ? raw : [];
+    return Array.isArray(raw) ? raw.filter(isCaseEntry) : [];
   } catch { return []; }
 }
 
@@ -177,6 +182,14 @@ export function caseStats() {
 export const EXPORT_SCHEMA = 'qintianjian.cases';
 export const EXPORT_VERSION = 2;
 
+// 导入案例的 id 进入 data-id 属性与 localStorage：只收 URL 安全字符、限长 64。
+// 非法 id 直接丢弃（置空），导入时由 importCaseBundle 生成新 id，条目本身不丢。
+const SAFE_CASE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+function safeCaseId(v) {
+  const id = typeof v === 'string' ? v.trim() : '';
+  return SAFE_CASE_ID.test(id) ? id : '';
+}
+
 /** 打包成可下载的对象（不含 DOM，纯数据） */
 export function exportCaseBundle() {
   const cases = loadCases().map((c) => ({
@@ -213,11 +226,12 @@ export function inspectBundle(bundle) {
   const valid = [];
   const bad = [];
   for (const item of raw) {
-    const kind = String(item?.kind || '');
-    const code = String(item?.code || '').trim();
+    if (!isCaseEntry(item)) { bad.push(item); continue; }
+    const kind = String(item.kind || '');
+    const code = String(item.code || '').trim();
     if (!KIND_LABEL[kind] || !code) { bad.push(item); continue; }
     valid.push({
-      id: String(item.id || ''),
+      id: safeCaseId(item.id),
       kind,
       code,
       title: String(item.title || KIND_LABEL[kind]),

@@ -1,7 +1,11 @@
 // v92：校验 RWS 数据完整性 + 倾向表 78 全覆盖 + 真图文件真实存在
-import { getDeck } from '/Coze/Drive/编程专家/每日六爻/app/vendor/liuyao-core.js';
-import { RWS_VAL, rwsVal } from '/Coze/Drive/编程专家/每日六爻/app/js/tarotval_rws.js';
+// 2026-12-19 审计修复 A4-01：路径从脚本自身位置推导，不再硬编码 /Coze 旧机器目录。
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { getDeck } from '../app/vendor/liuyao-core.js';
+import { RWS_VAL, rwsVal } from '../app/js/tarotval_rws.js';
 import { existsSync } from 'fs';
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'app') + path.sep;
 let err = 0;
 const ok = (c, m) => { if (!c) { console.log('❌', m); err++; } };
 
@@ -17,7 +21,7 @@ d.cards.forEach(c => {
   ok(Array.isArray(c.meaning.upright) && c.meaning.upright.length >= 2, `${c.id} 正位义不足`);
   ok(Array.isArray(c.meaning.reversed) && c.meaning.reversed.length >= 2, `${c.id} 逆位义不足`);
   ok(c.image && /^\.\/assets\/cards\/.+\.jpg$/.test(c.image), `${c.id} 图路径异常 ${c.image}`);
-  const p = '/Coze/Drive/编程专家/每日六爻/app/' + c.image.replace('./', '');
+  const p = APP + c.image.replace('./', '');
   if (existsSync(p)) imgOk++; else console.log('❌ 缺图文件', c.image);
   ok(!/undefined|NaN|\[object/.test(JSON.stringify(c)), `${c.id} 脏字符`);
 });

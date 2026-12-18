@@ -22,8 +22,11 @@ import { validateClassic } from '../app/js/classic/classic-schema.js';
 import { topicRecommend, visibleRelations } from '../app/js/classic/classic-core.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SRC = path.resolve(ROOT, '..', '论语思想单元候选库', '_build', 'topics.json');
-const ARCHIVE = path.resolve(ROOT, '..', '论语思想单元候选库', '_build', 'archive', 'topics-candidate-v0.2.json');
+// 2026-12-19 审计修复 A4-04：正式源与 v0.2 归档早已在仓内
+// `content/classics/_build/`，旧脚本却读仓库外同级目录，干净 clone 必红。
+// 现在只读仓内数据，门禁不再依赖作者本机目录。
+const SRC = path.resolve(ROOT, 'content', 'classics', '_build', 'topics.json');
+const ARCHIVE = path.resolve(ROOT, 'content', 'classics', '_build', 'archive', 'topics-candidate-v0.2.json');
 
 let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => {

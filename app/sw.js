@@ -5,49 +5,59 @@
 // ============================ r4 改动（audit3/r5_perf.md P0-2）============================
 // 旧版把 251 条资源（含 159 张牌图/图标共 33.86MB）全塞进 install 预缓存：
 // 首访要下 39.63MB，Fast 3G 安装实测 261 秒，用户会以为装机失败。
-// 现在预缓存只留「核心壳」：HTML + 核心 js（首屏闭包 33 个文件）+ 必需 css + 图标，
+// 现在预缓存只留「核心壳」：HTML + 核心 js（首屏静态 import 闭包，含 qintian.js 首屏依赖
+// todaycard.js / rhythmview.js / tianxiangcalendar.js）+ 必需 css + 图标，
 // 共约 3.3MB；牌图/月球贴图等大件改走 fetch 的 cacheFirst（访问到才缓存，离线仍可用
 // ——前提是那个页面此前打开过一次）。
 // 旧版本的图片缓存会在 activate 时随整库删除，不会在磁盘上堆到几十 MB。
-const CACHE = 'qintian-v136';
+const CACHE = 'qintian-v137';
 
 /** 核心壳：能画出首页 + 起一卦 + 打开案例库 + 天象条所必需的文件 */
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/style.css?v=136',
-  './css/place.css?v=136',
-  './css/planet-hour.css?v=136',
-  './js/boot.js?v=136',
-  './js/main.js?v=136',
-  './js/errors.js?v=136',
-  './js/state.js?v=136',
-  './js/qintian.js?v=136',
-  './js/zischool.js?v=136',
-  './js/panview.js?v=136',
-  './js/interact.js?v=136',
-  './js/cast.js?v=136',
-  './js/sharecode.js?v=136',
-  './js/force-refresh.js?v=136',
-  './js/tipview.js?v=136',
-  './js/cases.js?v=136',
-  './js/askview.js?v=136',
-  './js/placeui.js?v=136',
-  './js/geo.js?v=136',
-  './js/citydata.js?v=136',
-  './js/ritual.js?v=136',
-  './js/homecards.js?v=136',
-  './js/skyview.js?v=136',
-  './js/zodiac.js?v=136',
-  './js/solartime.js?v=136',
-  './js/timebasis.js?v=136', // 时间口径文案（cast.js 静态依赖，首屏必用，必须预缓存）
-  './js/glossary.js?v=136',
-  './js/meaning.js?v=136',
-  './js/verdict.js?v=136',
-  './js/astromodes.js?v=136',
+  './css/style.css?v=137',
+  './css/place.css?v=137',
+  './css/planet-hour.css?v=137',
+  './js/boot.js?v=137',
+  './js/main.js?v=137',
+  './js/errors.js?v=137',
+  './js/state.js?v=137',
+  './js/qintian.js?v=137',
+  // qintian.js 的静态首屏依赖（缺任一首屏模块图都会断）
+  './js/todaycard.js?v=137',
+  './js/rhythmview.js?v=137',
+  './js/tianxiangcalendar.js?v=137',
+  './js/zischool.js?v=137',
+  './js/panview.js?v=137',
+  './js/interact.js?v=137',
+  './js/cast.js?v=137',
+  './js/sharecode.js?v=137',
+  './js/force-refresh.js?v=137',
+  './js/tipview.js?v=137',
+  './js/cases.js?v=137',
+  './js/askview.js?v=137',
+  './js/placeui.js?v=137',
+  './js/geo.js?v=137',
+  './js/citydata.js?v=137',
+  './js/ritual.js?v=137',
+  './js/homecards.js?v=137',
+  './js/classical.js?v=137',
+  './js/reading.js?v=137',
+  './js/jingzhuanview.js?v=137',
+  './js/readingview.js?v=137',
+  './js/najiaview.js?v=137',
+  './js/skyview.js?v=137',
+  './js/zodiac.js?v=137',
+  './js/solartime.js?v=137',
+  './js/timebasis.js?v=137', // 时间口径文案（cast.js 静态依赖，首屏必用，必须预缓存）
+  './js/glossary.js?v=137',
+  './js/meaning.js?v=137',
+  './js/verdict.js?v=137',
+  './js/astromodes.js?v=137',
   // 起卦与六爻装配的引擎（cast.js 静态依赖，首屏必用）
-  './vendor/liuyao-core.js?v=136',
+  './vendor/liuyao-core.js?v=137',
   './icons/icon-192.png',
   './icons/icon-512.png',
   // 下面这些是**视图模块**与牌图，删掉了预缓存，改由运行时 cacheFirst 缓存：
@@ -59,8 +69,12 @@ const ASSETS = [
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE)
-      // 逐条 add 而不是 addAll：某一个文件 404 不该让整个安装失败（否则离线能力全丢）
-      .then((c) => Promise.all(ASSETS.map((u) => c.add(u).catch(() => null))))
+      // 逐条 add 而不是 addAll：某一个文件 404 不该让整个安装失败（否则离线能力全丢）。
+      // 但失败项必须留下 console.warn，绝不静默吞掉——缺项只有在离线时才暴露就太晚了。
+      .then((c) => Promise.all(ASSETS.map((u) => c.add(u).catch((err) => {
+        console.warn('[sw] 预缓存失败：', u, err);
+        return null;
+      }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -85,7 +99,13 @@ function networkFirst(e) {
       }
       return res;
     })
-    .catch(() => caches.match(e.request).then((hit) => hit || caches.match('./index.html')));
+    .catch(() => caches.match(e.request).then((hit) => {
+      if (hit) return hit;
+      // 只有导航请求才能回退到 index.html（单页应用的路由入口）；
+      // JS/CSS 等非导航请求缓存未命中时返回网络错误，绝不能把 HTML 冒充脚本/样式。
+      if (e.request.mode === 'navigate') return caches.match('./index.html').then((page) => page || Response.error());
+      return Response.error();
+    }));
 }
 
 // 静态资源缓存优先（牌图、贴图、three.js 等：第一次用到才落盘）
@@ -113,7 +133,7 @@ self.addEventListener('fetch', (e) => {
     path.endsWith('.js') ||
     path.endsWith('.css') ||
     path.endsWith('.webmanifest') ||
-    path.endsWith('sw.js?v=136') ||
+    path.endsWith('sw.js?v=137') ||
     path === '/' || path.endsWith('/');
   e.respondWith(isAppCode ? networkFirst(e) : cacheFirst(e));
 });

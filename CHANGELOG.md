@@ -5,6 +5,28 @@
 > v107 以前的记录在记忆 `recent_memory/project/` 与旧会话里，本文件从 v108 起。
 > **v18–v107 共 90 个版本无档**（2026-10-19 → 10-25 的 UI 打磨期，记录散在旧会话，已不可考）。
 > 看到 v17 跳 v108 不是漏读，是本来就没记。
+>
+> **v129–v136 无档（2026-12-19 全量审计登记）**：本文件此前最高只到 v128，`releases/` 也只到 v128；
+> 但线上与代码已是 v136，git 可见 v133–v136 的修复提交。**没有发布记录就是没有证据链，不要补造测试结果**；
+> 详见 `audit/AUDIT_REPORT.md` 与 `audit/audit-r1-ops.md`。
+
+---
+
+## v137：全量审计与优化 · 2026-12-19
+
+- **触发**：主人要求对钦天监做一次完整审计并优化。审计由多路并行子智能体完成（5 路审计 + 多路内核/前端/门禁修复 + 交叉复核）；详细报告在 `audit/`。
+- **范围**：中式内核（时间层/八字/六爻/梅花/奇门/紫微）、西式与牌类内核（占星/吠陀/玄空/二十八宿/塔罗）、前端 PWA（路由/状态/SW/离线/安全/a11y/性能）、工程质量（门禁/测试/发布/文档/许可）。
+- **已修 P1/P0**（均带回归测试或可执行核对）：
+  - 时间层：`resolvePaipanTime` 的节气换柱改为与 `paiBazi`/`paipan` 同一 `switchCivil` 基准；修复节气交界处月柱分叉。
+  - 八字：大运改用与页面年/月柱同源的绝对时刻（`lunarJq`），修复节气边界大运顺逆与四柱矛盾；旺衰分补上日支克耗 -1，并改为偏旺/偏弱/中和三档，与 `verdicts.js` 同口径。
+  - 古典占星：`guDianTuiYun` 扁平入参接入统一时间层（城市/历史 DST/经纬度），不再静默默认 +8。
+  - 历法/紫微：`listJieqiInRange` 公元 1–99 年不再被 `Date` 映射到 1900+；`ziweiYunXian` 增加目标日期/年份中文校验，`ZiweiInput` 补时间层字段。
+  - 前端：真太阳时开关统一到 `cfg.trueSolarTime`（UI/排盘/复现码同步，旧 `apparentSolarTime` 仅作兼容镜像）；SW 首屏 ASSETS 补 `todaycard/rhythmview/tianxiangcalendar`，非导航请求不再回退 `index.html`；导入案例 id 白名单 + 属性转义、坏数组过滤；观心错误边界改用各自内容容器。
+  - 工程：门禁内 `check-topics` 改读仓内 `content/classics/_build/` 并永不跳过；塔罗 4 个门禁去掉 `/Coze` 硬编码并按当前视图/落座流程更新（旧 v119 退役）；复现码 e2e 更新到 QT2/v3（含 QT1 兼容）；AI 资料包样例版本改为读 `app/sw.js` 并重生成；发布/部署/文档的线上地址统一到 `lacang/PROJ-2026-002`。
+- **验证**：使用 `/opt/hermes/tools/chromium-1208/chrome-linux64/chrome`（`QT_CHROME`）实跑完整 19 步门禁，**19/19 全绿**（约 98s）；核心 `typecheck`/`npm test` 34 文件 631 用例；`score-regression` 393216/0；真机（iOS Safari / 微信）仍未测。
+- **未完成/后续**：ECT 中星算法、值宿 UTC 日界、月龄近似、13/26 条《增删卜易》引文非连续、阳宅八干坐山与立春命卦、塔罗自由牌阵复现码、v129–v136 发布记录/版本日志、CI 仍未阻断 Pages 部署、`test-gates` 覆盖不足——均已在 `audit/AUDIT_REPORT.md` 列出，未在本轮冒进修改。
+- **浏览器门禁过程中修掉的两处环境/启动问题**：SW 注册包在 `load` 回调里、动态入口启动后 `load` 已过导致从未注册（改为 readyState 已 complete 立即注册）；CDP 在 Chrome 刚启动时偶发 `/json/list` 尚无 page target（加轮询重试）。另外重写了 `bump-version.sh` 的 gate 3：只要求核心壳（`CORE_KEYS` + ASSETS 内 JS 的静态 import 闭包）进预缓存，不再要求懒加载视图；同时把核心壳缺的 5 个静态依赖补进 SW ASSETS。
+- **发版**：2026-12-19 bump 到 v137，走 `release.sh`/`deploy.sh`；发布记录见 `releases/v137.json`。
 
 ---
 

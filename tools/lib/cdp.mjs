@@ -37,6 +37,59 @@ function httpJson(port, urlPath, timeoutMs = 8000) {
   });
 }
 
+/**
+ * 等 Chrome 的 page target 真正出现后再连接。
+ * 为什么不能只查一次：Chrome 打印 "DevTools listening on ..." 之后，/json/list 可能还短暂为空
+ * 或只有 browser/worker target，立刻只读一次会随机报"没有 page target"（门禁第 6 步偶发失败）。
+ * 这里只重试"目标尚未就绪"；Chrome 未启动由 launchChromeCdp 直接拒绝，不被吞掉。
+ * 连接层错误也继续重试（端点可能刚打印、HTTP 端口还没起），但超时后必须把最近一次错误和
+ * 最近一次 target 列表带出来，否则只剩一句无信息量的失败。
+ */
+const PAGE_TARGET_TIMEOUT_MS = 15000;
+const PAGE_TARGET_POLL_MS = 100;
+const PAGE_TARGET_HTTP_TIMEOUT_MS = 2000;
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+async function waitForPageTarget(port, timeoutMs = PAGE_TARGET_TIMEOUT_MS) {
+  const t0 = Date.now();
+  let attempts = 0;
+  let lastError = null;
+  let lastList = null;
+  for (;;) {
+    const left = timeoutMs - (Date.now() - t0);
+    if (left <= 0) break;
+    attempts++;
+    try {
+      const list = await httpJson(port, '/json/list', Math.min(PAGE_TARGET_HTTP_TIMEOUT_MS, left));
+      lastList = list;
+      lastError = null;
+      const page = (Array.isArray(list) ? list : []).find((t) => t && t.type === 'page' && t.webSocketDebuggerUrl);
+      if (page) return page;
+    } catch (e) {
+      lastError = e;
+    }
+    const rest = timeoutMs - (Date.now() - t0);
+    if (rest <= 0) break;
+    await sleep(Math.min(PAGE_TARGET_POLL_MS, rest));
+  }
+  const parts = [`CDP 在 ${timeoutMs / 1000}s 内未等到可连接的 page target（已轮询 ${attempts} 次）`];
+  if (lastError) parts.push(`最近一次 /json/list 请求错误：${lastError.message}`);
+  if (lastList === null) {
+    parts.push('从未成功读取 /json/list');
+  } else if (!Array.isArray(lastList)) {
+    parts.push('最近一次成功读取的 /json/list 不是数组');
+  } else if (lastList.length === 0) {
+    parts.push('最近一次成功读取的 /json/list 为空');
+  } else {
+    const desc = lastList.map((t) => `${t && t.type ? t.type : '?'}${t && t.webSocketDebuggerUrl ? '' : '(无 webSocketDebuggerUrl)'}`).join(', ');
+    parts.push(`最近一次成功读取的 target：${desc}`);
+  }
+  const err = new Error(parts.join('；'));
+  if (lastError) err.cause = lastError;
+  throw err;
+}
+
 /** 启动一个带调试端口的 Chrome，返回 { child, port, stderrTail, close }。 */
 export function launchChromeCdp({ chrome, profile, extraArgs = [], startUrl = 'about:blank', readyTimeoutMs = 30000 }) {
   return new Promise((resolve, reject) => {
@@ -132,11 +185,15 @@ export class CDP {
  */
 export async function openPage({ chrome, profile, extraArgs = [], tag = 'cdp' }) {
   const browser = await launchChromeCdp({ chrome, profile, extraArgs, startUrl: 'about:blank' });
-  const list = await httpJson(browser.port, '/json/list');
-  const page = (list || []).find((t) => t.type === 'page');
-  if (!page || !page.webSocketDebuggerUrl) {
+  let page;
+  try {
+    page = await waitForPageTarget(browser.port);
+  } catch (e) {
+    // 超时也要先因子进程，避免残留的 Chrome 拖住门禁或占住 profile；
+    // stderr 尾部单独附上，Chrome 中途崩溃/启动参数不被识别时能直接看到原因。
+    const tail = browser.stderrTail().trim();
     await browser.close();
-    throw new Error('CDP /json/list 里没有 page target');
+    throw new Error(e.message + (tail ? `\nChrome stderr 尾部：\n${tail.slice(-800)}` : ''), { cause: e });
   }
   const cdp = await CDP.connect(page.webSocketDebuggerUrl);
   const exceptions = [];

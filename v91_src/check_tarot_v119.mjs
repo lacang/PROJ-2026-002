@@ -1,6 +1,10 @@
 // v119：塔罗↔雷诺曼分类切换 + 牌桌阶段按钮可点击性桩测
 // 复现主人真机三连报：①雷诺曼切不回塔罗（白屏壳）②全部翻开按钮无反应 ③开牌解局按钮无反应
 import { writeFileSync } from 'fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+// 2026-12-19 审计修复 A4-01：路径从脚本自身位置推导。
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'app') + path.sep;
 const TMP = '/tmp/tarot119/app/';
 
 let err = 0;
@@ -97,7 +101,7 @@ chk(tableMounted(), '★Bug A：切回塔罗后立即落座牌桌（非空壳）
 
 // ============ Bug B：牌桌阶段按钮必须真实渲染为可点元素（CSS 层 pointer-events 回归） ============
 // 读真实发版 CSS，断言按钮所在覆盖层的穿透修复
-const css = (await import('node:fs')).readFileSync('/Coze/Drive/编程专家/每日六爻/app/css/tarot.css', 'utf8');
+const css = (await import('node:fs')).readFileSync(APP + 'css/tarot.css', 'utf8');
 chk(/\.trt-stagepos\{[^}]*pointer-events:none/.test(css), '舞台层本身仍 pointer-events:none（触摸透传不回归）');
 chk(/\.trt-flipallbtn\{pointer-events:auto/.test(css), '★Bug B1：全部翻开按钮 pointer-events:auto');
 chk(/\.trt-readbtn\{pointer-events:auto/.test(css), '★Bug B2：开牌解局按钮 pointer-events:auto');

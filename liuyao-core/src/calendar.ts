@@ -212,21 +212,26 @@ export function listJieqiInRange(from: { year: number; month: number; day: numbe
   if (!Number.isInteger(days) || days < 1 || days > 366) {
     throw new InvalidNumberError(`节气区间的天数必须是 1–366 的整数，收到 ${showValue(days)}`);
   }
-  const fromDate = new Date(from.year, from.month - 1, from.day);
-  const toDate = new Date(fromDate.getTime() + days * 86400000);
+  // 全程用 UTC 毫秒做日期加减：`new Date(year, ...)` 会把 0–99 年映射成 1900+，
+  // 且本地时区/DST 的 23h/25h 日会让「日期差一天」随宿主时区漂移。这里只做公历日运算，
+  // 用 utcMsOf（内部 setUTCFullYear，安全支持公元 1–99 年）建日、DAY_MS 步进。
+  const DAY_MS = 86400000;
+  const fromMs = utcMsOf(from.year, from.month, from.day);
+  const toMs = fromMs + days * DAY_MS;
   const items: JieqiItem[] = [];
+  const ymdOf = (ms: number) => {
+    const d = new Date(ms);
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  };
 
   // 起点前推15天确保能 catch 到第一个节气
-  const anchor = new Date(fromDate.getTime() - 15 * 86400000);
+  let curMs = fromMs - 15 * DAY_MS;
+  let cur = ymdOf(curMs);
 
   // 逐步迭代：每次取当前 Lunar 的 nextJieQi，取到后跳到该节气后一天重新取 Lunar
   const seen = new Set<string>();
-  let curYear = anchor.getFullYear();
-  let curMonth = anchor.getMonth() + 1;
-  let curDay = anchor.getDate();
-
   for (let i = 0; i < 30; i++) {
-    const lunar = Solar.fromYmdHms(curYear, curMonth, curDay, 12, 0, 0).getLunar();
+    const lunar = Solar.fromYmdHms(cur.year, cur.month, cur.day, 12, 0, 0).getLunar();
     const nextJq: any = lunar.getNextJieQi();
     if (!nextJq) break;
     const name: string = nextJq.getName();
@@ -234,28 +239,28 @@ export function listJieqiInRange(from: { year: number; month: number; day: numbe
     const dateStr: string = solarObj.toYmd(); // "2024-01-06" or "20240106" depending on version
     if (seen.has(dateStr + name)) {
       // 已经见过，跳到下一天重试
-      const d = new Date(curYear, curMonth - 1, curDay + 1);
-      curYear = d.getFullYear(); curMonth = d.getMonth() + 1; curDay = d.getDate();
+      curMs = utcMsOf(cur.year, cur.month, cur.day) + DAY_MS;
+      cur = ymdOf(curMs);
       continue;
     }
     seen.add(dateStr + name);
     // 解析日期：兼容 "2024-01-06" 和 "20240106" 两种格式
     const parts = dateStr.includes('-') ? dateStr.split('-') : [dateStr.slice(0,4), dateStr.slice(4,6), dateStr.slice(6,8)];
     const [y, m, d] = parts.map(Number);
-    const dt = new Date(y, m - 1, d);
-    if (dt > toDate) break;
-    if (dt >= fromDate) {
+    const dtMs = utcMsOf(y, m, d);
+    if (dtMs > toMs) break;
+    if (dtMs >= fromMs) {
       items.push({
         name,
         kind: nextJq.isJie() ? 'jie' : 'qi',
-        solarDate: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+        solarDate: `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
         jd: 0,
         isToday: y === from.year && m === from.month && d === from.day,
       });
     }
     // 跳到该节气后一天继续
-    const nd = new Date(y, m - 1, d + 1);
-    curYear = nd.getFullYear(); curMonth = nd.getMonth() + 1; curDay = nd.getDate();
+    curMs = dtMs + DAY_MS;
+    cur = ymdOf(curMs);
   }
   return items;
 }

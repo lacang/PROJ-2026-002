@@ -37,12 +37,12 @@ function v1Code(kindId, atSec, tail) {
   const code = encodeCode('meihua', { at });
   const d = decodeCode(code);
   eq(d.kind, 'meihua', 'meihua 类型');
-  eq(d.version, 2, 'meihua 版本=2');
+  eq(d.version, 3, 'meihua 版本=3');
   eq(d.at, at, 'meihua 时间还原');
   eq(d.ruleVersion, RULE_VERSION, 'meihua 规则版本');
   eq(d.ruleStale, false, 'meihua 规则版本不过期');
   ok(looksLikeCode(code), 'looksLikeCode 认自家码');
-  ok(code.startsWith('QT1-'), '前缀仍为 QT1-');
+  ok(code.startsWith('QT2-'), '前缀为 QT2-');
 }
 
 /* ---------- 2. 计算配置块 ---------- */
@@ -52,12 +52,14 @@ function v1Code(kindId, atSec, tail) {
   const d = decodeCode(code);
   eq(d.lateZi, '00', '晚子时流派 = 子正换日');
   eq(d.apparentSolarTime, true, '真太阳时开关');
-  eq(d.geo, { lon: 123.43, lat: 41.81 }, '观测地经纬度');
+  // v3 把经纬度提升为顶层字段（不再有旧 geo 包）
+  eq({ lon: d.lon, lat: d.lat }, { lon: 123.43, lat: 41.81 }, '观测地经纬度');
   // 默认配置：不置位
   const d2 = decodeCode(encodeCode('qimen', { at }));
   eq(d2.lateZi, '23', '默认晚子时 = 23 点换日');
   eq(d2.apparentSolarTime, false, '默认关真太阳时');
-  eq(d2.geo, undefined, '默认不带观测地');
+  eq(d2.lon, null, '默认不带经度');
+  eq(d2.lat, null, '默认不带纬度');
 }
 
 /* ---------- 3. 牌组 id（cards） ---------- */
@@ -89,7 +91,7 @@ function v1Code(kindId, atSec, tail) {
   const d = decodeCode(encodeCode('astro', { at, gender: '男', lon: 116.4, lat: 39.9 }));
   eq(d.lon, 116.4, 'astro 经度');
   eq(d.lat, 39.9, 'astro 纬度');
-  eq(d.geo, undefined, 'astro 不重复带 geo');
+  eq(d.geo, undefined, 'astro 不重复带旧 geo 包');
 }
 
 /* ---------- 6. 校验：篡改/截断/未知类型 ---------- */
@@ -100,13 +102,13 @@ function v1Code(kindId, atSec, tail) {
   throws(() => decodeCode('QT1-AAA'), '过短码应报不完整');
   throws(() => decodeCode(''), '空码应报错');
   throws(() => encodeCode('nope', {}), '未知类型应抛错');
-  // 头字节高 4 位 = 3 → 版本不支持
-  const v3 = (() => {
-    const body = [((3 << 4) | 2), 0, 0, 0, 0];
+  // 头字节高 4 位 = 4 → 当前版本 3 不支持的未来版本
+  const future = (() => {
+    const body = [((4 << 4) | 2), 0, 0, 0, 0];
     const sum = body.reduce((a, b) => (a + b) & 255, 0);
-    return 'QT1-' + b64url([...body, sum]);
+    return 'QT2-' + b64url([...body, sum]);
   })();
-  throws(() => decodeCode(v3), 'v3 码应报版本不支持');
+  throws(() => decodeCode(future), 'v4 码应报版本不支持');
 }
 
 /* ---------- 7. v1 向后兼容 ---------- */
@@ -123,7 +125,9 @@ function v1Code(kindId, atSec, tail) {
   eq(d.at, atSec * 1000, 'v1 时间');
   eq(d.source, 'coins', 'v1 起卦来源');
   eq(d.question, q, 'v1 所问');
-  eq(d.ruleStale, false, 'v1 不报规则过期（无此信息）');
+  // v3/规则版本 2 起，v1/v2 旧码可解但如实标记「规则可能过期」；
+  // 旧测试期望 false 是 v2 时代的语义，现按当前实现改为 true。
+  eq(d.ruleStale, true, 'v1 码标记规则版本过期/不确定');
   // v1 meihua 最短码
   const d2 = decodeCode(v1Code(2, atSec, []));
   eq(d2.kind, 'meihua', 'v1 梅花最短码');
@@ -201,8 +205,8 @@ function v1Code(kindId, atSec, tail) {
   const dc = decodeCode(encodeCode('daliuren', { at, lateZi: '00', apparentSolarTime: true, lon: 123.43, lat: 41.81 }));
   eq(dc.lateZi, '00', '大六壬 晚子时流派');
   eq(dc.apparentSolarTime, true, '大六壬 真太阳时');
-  eq(dc.geo.lon, 123.43, '大六壬 观测地经度');
-  eq(dc.geo.lat, 41.81, '大六壬 观测地纬度');
+  eq(dc.lon, 123.43, '大六壬 观测地经度');
+  eq(dc.lat, 41.81, '大六壬 观测地纬度');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

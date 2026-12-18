@@ -1,12 +1,12 @@
 // 问事读法视图：按"现代人的问题"分八域，古法用神与典籍原文对照。
 // 吉凶倾向在 verdict.js 的「古法直断」卡里给；这里是逐条依据库。
-import { $, current, copyText } from './state.js?v=136';
-import { guard } from './errors.js?v=136'; // 错误边界（P0-2）：渲染抛错不再白屏
+import { $, current, copyText } from './state.js?v=137';
+import { guard } from './errors.js?v=137'; // 错误边界（P0-2）：渲染抛错不再白屏
 import {
   listReadingDomains,
   getReadingDomain,
   analyzeNajia,
-} from '../vendor/liuyao-core.js?v=136';
+} from '../vendor/liuyao-core.js?v=137';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => (

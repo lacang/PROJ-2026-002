@@ -3,14 +3,15 @@
 #
 # 用法：
 #   bash tools/gates.sh                       # 全套门禁（静态 + 真实浏览器 + 离线 + 桩测）
-#   bash tools/gates.sh --quick               # 快速门禁（静态 + 真实浏览器），发版 bump 前后各跑一次
-#   bash tools/gates.sh --no-tests            # 只做门禁，跳过桩测
+#   bash tools/gates.sh --quick               # 快速门禁：跑到第 10 步「主题标签」即止（含静态/单测/浏览器/交互；不含 SW 离线与桩测）
+#   bash tools/gates.sh --no-tests            # 跑到第 11 步「SW 离线」即止，跳过桩测/塔罗/AI 包
 #   bash tools/gates.sh --expect-version 121  # 额外断言版本号
 #
 # 环境变量：
 #   QT_GATE_REPORT=/path/report.json   把每步结果写成 JSON（供发版记录 releases/vNNN.json 引用）
 #
-# 退出码：0 = 全绿；1 = 有门禁未通过（调用方必须中止后续发布/部署）；3 = 环境不具备（缺 Chrome 等）
+# 退出码：0 = 全绿；1 = 有门禁未通过（调用方必须中止后续发布/部署）。注意：当前 run_all 把
+# 所有非零（包括步骤脚本自己返回的 3=环境不具备，如缺 Chrome）统一折成 1，调用方不要依赖 3。
 #
 # 设计原则：**门禁只认退出码，不做"尽力而为"**。任何一步失败立即中止，避免"测试显示通过、
 # 实际跑的却是旧产物"这类假绿灯。
@@ -110,9 +111,9 @@ run_all() {
   # 董事长 2026-10-31 批准 v0.2 转正，标签正式进入 pack.topics。
   # 这一步守三件事：正式数据够格（覆盖/依据/边界）、真的进了产品且与源文件一致、
   # 以及三条约束在结构上成立（允许交叉 / 标签不产生关系 / 跨经典不带占位内容）。
-  if [ -f ../论语思想单元候选库/_build/topics.json ]; then
-    step "主题标签正式数据合规" node tools/check-topics.mjs || return 1
-  fi
+  # 2026-12-19 审计修复 A4-04：数据源已改为仓内 content/classics/_build/，
+  # 这里无条件运行；不得再因仓库外目录不存在而静默跳过。
+  step "主题标签正式数据合规" node tools/check-topics.mjs || return 1
 
   [ "$MODE" = "quick" ] && return 0
 
@@ -136,7 +137,9 @@ run_all() {
   # ---- 8. 术数数据/视图回归 ----
   step "塔罗数据" node v91_src/check_tarot_data.mjs || return 1
   step "塔罗视图" node v91_src/check_tarot_view.mjs || return 1
-  step "塔罗 v119 回归" node v91_src/check_tarot_v119.mjs || return 1
+  # v119 的「塔罗↔雷诺曼分类切换」回归测的是已在 v120 删除的雷诺曼分类；
+  # 保留它只会永远红（且读的是旧行为），现退役该步。其仍有效的
+  # pointer-events / 全部翻开 / 开牌解局断言已由 check_tarot_v120 覆盖。
   step "塔罗 v120 回归" node v91_src/check_tarot_v120.mjs || return 1
 
   # ---- 9. AI 资料包快照一致性（四层：文件集/逐字节/魂卦断言/格式交叉） ----

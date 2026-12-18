@@ -54,31 +54,185 @@ m = re.search(r'qintian-v(\d+)', sw)
 if not m or m.group(1) != NEW:
     fail.append('sw.js CACHE 常量不是 qintian-v%s（实际 %s）' % (NEW, m.group(0) if m else '未找到'))
 
-# ---- ③ 模块图离线闸：相对 .js import 必须在 sw.js ASSETS ----
-assets = set(x.split('?')[0].lstrip('./') for x in re.findall(r"['\"](\.[^'\"]+)['\"]", sw))
-RE_FROM = re.compile(r"(?:import|export)[^'\"\n]*?from\s*['\"](\.[^'\"]+)['\"]")
-RE_SIDE = re.compile(r"import\s*['\"](\.[^'\"]+)['\"]")
-RE_DYN = re.compile(r"import\(\s*['\"](\.[^'\"]+)['\"]\s*\)")
-miss = {}
-for f in targets:
-    if not f.endswith('.js'):
-        continue
-    src = open(f, encoding='utf-8', errors='replace').read()
-    specs = [mm.group(1) for mm in RE_FROM.finditer(src)]
-    specs += [mm.group(1) for mm in RE_SIDE.finditer(src)]
-    specs += [mm.group(1) for mm in RE_DYN.finditer(src)]
-    for spec in specs:
-        spec = spec.split('?')[0]
-        if not spec.endswith('.js'):
+# ---- ③ 核心壳 import 闭包闸（v134+ 设计：核心壳预缓存，视图模块按需加载/运行时缓存）----
+# 旧版要求「所有 app/js 文件（含懒加载视图）都必须在 ASSETS」，与 v134+ 的 SW 设计冲突。
+# 现在只检查：
+#   a) sw.js 的 const ASSETS = [...] 数组块列出的文件＝预缓存集合（不扫全文相对字符串）；
+#   b) js/main.js 的 CORE_KEYS 每个入口都在 ASSETS（核心壳动态 import 的模块）；
+#   c) ASSETS 里每个 .js 的**静态** import 目标都在 ASSETS。
+# 动态 import() 的懒加载视图按设计不在 ASSETS，不要求；静态依赖缺一个则核心壳闭包断裂，硬失败。
+
+
+def _js_code_without_comments(src):
+    """去掉 // 与 /* */ 注释，保留字符串内容与换行（避免注释里的 import 例子被误判）。"""
+    out = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        nxt = src[i + 1] if i + 1 < n else ''
+        if c == '/' and nxt == '/':
+            j = src.find('\n', i)
+            if j < 0:
+                break
+            out.append(' ' * (j - i))
+            i = j
             continue
-        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(f), spec))
-        if resolved not in assets:
-            miss.setdefault(f, []).append(resolved)
-if miss:
-    lines = ['    %s -> %s' % (k, v) for k, vs in miss.items() for v in vs]
-    fail.append('import 闭包不在 sw.js 预缓存（离线会断，发版中止）:\n' + '\n'.join(lines))
+        if c == '/' and nxt == '*':
+            j = src.find('*/', i + 2)
+            if j < 0:
+                break
+            seg = src[i:j + 2]
+            out.append(''.join('\n' if ch == '\n' else ' ' for ch in seg))
+            i = j + 2
+            continue
+        if c in "'\"`":
+            q = c
+            j = i + 1
+            while j < n:
+                if src[j] == '\\':
+                    j += 2
+                    continue
+                if src[j] == q:
+                    j += 1
+                    break
+                j += 1
+            out.append(src[i:j])
+            i = j
+            continue
+        out.append(c)
+        i += 1
+    return ''.join(out)
+
+
+def _js_strings(src):
+    """按源码顺序取出字符串字面量（跳过注释、处理转义）。"""
+    strings = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        nxt = src[i + 1] if i + 1 < n else ''
+        if c == '/' and nxt == '/':
+            j = src.find('\n', i)
+            i = n if j < 0 else j + 1
+            continue
+        if c == '/' and nxt == '*':
+            j = src.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        if c in "'\"`":
+            q = c
+            i += 1
+            buf = []
+            while i < n:
+                if src[i] == '\\':
+                    if i + 1 < n:
+                        buf.append(src[i + 1])
+                    i += 2
+                    continue
+                if src[i] == q:
+                    i += 1
+                    break
+                buf.append(src[i])
+                i += 1
+            strings.append(''.join(buf))
+            continue
+        i += 1
+    return strings
+
+
+def _array_block(src, decl_re):
+    """返回 decl_re（以 \\[ 结尾）匹配到的方括号数组内部源码；跳过字符串/注释里的括号。"""
+    m = re.search(decl_re, src)
+    if not m:
+        return None
+    i = m.end() - 1
+    depth = 0
+    n = len(src)
+    while i < n:
+        c = src[i]
+        nxt = src[i + 1] if i + 1 < n else ''
+        if c == '/' and nxt == '/':
+            j = src.find('\n', i)
+            i = n if j < 0 else j + 1
+            continue
+        if c == '/' and nxt == '*':
+            j = src.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        if c in "'\"`":
+            q = c
+            i += 1
+            while i < n:
+                if src[i] == '\\':
+                    i += 2
+                    continue
+                if src[i] == q:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if c == '[':
+            depth += 1
+        elif c == ']':
+            depth -= 1
+            if depth == 0:
+                return src[m.end():i]
+        i += 1
+    return None
+
+
+assets_block = _array_block(sw, r'const\s+ASSETS\s*=\s*\[')
+if assets_block is None:
+    fail.append('gate3: 未找到 sw.js 的 const ASSETS = [...] 预缓存清单（无法校验核心壳闭包，发版中止）')
 else:
-    print('[gate3] 模块图离线校验通过（SW ASSETS %d 条，0 断链）' % len(assets))
+    assets = set()
+    for u in _js_strings(assets_block):
+        u = u.split('?', 1)[0]
+        while u.startswith('./'):
+            u = u[2:]
+        assets.add(u.lstrip('/'))
+
+    main_src = open('js/main.js', encoding='utf-8').read()
+    core_block = _array_block(main_src, r'const\s+CORE_KEYS\s*=\s*new\s+Set\s*\(\s*\[')
+    if core_block is None:
+        core_keys = []
+        fail.append('gate3: 未找到 js/main.js 的 const CORE_KEYS = new Set([...])（无法校验核心壳闭包，发版中止）')
+    else:
+        core_keys = [k.split('?', 1)[0] for k in _js_strings(core_block)]
+    core_missing = [k for k in core_keys if ('js/' + k) not in assets]
+
+    RE_FROM = re.compile(
+        r"(?:^|[;\n])\s*(?:import|export)\b(?:(?!;|['\"])[\s\S])*?\bfrom\s*['\"](\.[^'\"]+)['\"]",
+        re.M,
+    )
+    RE_SIDE = re.compile(r"(?:^|[;\n])\s*import\s*['\"](\.[^'\"]+)['\"]", re.M)
+    import_missing = []
+    for f in sorted(assets):
+        if not f.endswith('.js'):
+            continue
+        try:
+            src = open(f, encoding='utf-8', errors='replace').read()
+        except OSError as e:
+            import_missing.append((f, '<文件不存在: %s>' % e))
+            continue
+        src = _js_code_without_comments(src)
+        specs = [mm.group(1) for mm in RE_FROM.finditer(src)]
+        specs += [mm.group(1) for mm in RE_SIDE.finditer(src)]
+        for spec in specs:
+            spec = spec.split('?', 1)[0]
+            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(f), spec))
+            if resolved not in assets:
+                import_missing.append((f, resolved))
+
+    if core_missing:
+        fail.append('gate3: 核心壳 CORE_KEYS 模块未进入 sw.js 预缓存（核心壳会断，发版中止）:\n    '
+                    + '\n    '.join('js/' + k for k in core_missing))
+    if import_missing:
+        fail.append('gate3: 核心壳 import 闭包不在 sw.js 预缓存（静态依赖缺失，发版中止）:\n    '
+                    + '\n    '.join('%s -> %s' % (k, v) for k, v in import_missing))
+    if not core_missing and not import_missing and core_block is not None:
+        print('[gate3] 核心壳 import 闭包校验通过（SW ASSETS %d 条，CORE_KEYS %d 项，静态 import 0 缺项）'
+              % (len(assets), len(core_keys)))
 
 # ---- 卫生闸：js/ 下非 js 杂文件（如 0 字节 sed 残留）----
 junk = []

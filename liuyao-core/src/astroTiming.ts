@@ -9,8 +9,9 @@ import { Engine } from 'caelus';
 import { embeddedData } from 'caelus/data-embedded';
 import { profection, firdariaAt, firdariaSequence, julianDay } from 'caelus';
 import { PLANET_ZH, SIGN_ZH } from './astro-constants.js';
+import { resolveTime, type TimeResolution } from './timeContext.js';
 import {
-  validateDateTime, validateGeo, utcMsOf, InvalidDateError, OutOfRangeError, showValue,
+  validateDateTime, validateGeo, InvalidDateError, OutOfRangeError, showValue, mergeWarnings,
 } from './validate.js';
 
 let _engine: Engine | null = null;
@@ -36,6 +37,17 @@ export interface FlatBirth {
   hour: number; minute?: number; second?: number;
   lat?: number; latitude?: number; lonEast?: number; longitude?: number;
   utcOffsetHours?: number;
+  /** 出生地城市/地点：与 AstroInput 同源，交给 timeContext 查表（含中国 1986–1991 DST） */
+  city?: string;
+  place?: string;
+  /** 真太阳时开关；推运只用 UT，不影响本命盘，沿用 AstroInput 语义 */
+  trueSolarTime?: boolean;
+  /** 时区推断策略（无城市/显式偏移时） */
+  tzPolicy?: 'estimate' | 'strict';
+  /** 城市与经纬度冲突时是否以经纬度为准（时区仍由城市决定） */
+  preferCoordinates?: boolean;
+  /** 目标时刻（可选，扁平入参也能显式指定；不传仍默认当前设备时间） */
+  at?: Date;
 }
 
 export interface ProfectionInfo {
@@ -53,63 +65,108 @@ export interface FirdariaInfo {
   subName: string;
 }
 
-/** 本地墙钟分量 + UTC 偏移 → UT 儒略日 */
-function natalJdUt(i: TimingInput['birth']): number {
-  // utcMsOf 而非 Date.UTC：后者把 0–99 年当成 1900+year（入口已按星历区间拦住，这里仍统一）
-  const d = new Date(utcMsOf(i.year, i.month, i.day, i.hour, i.minute ?? 0, i.second ?? 0)
-    - i.utcOffsetHours * 3600000);
-  return julianDay(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
-}
-
 const ZH = (id: string): string =>
   (Object.prototype.hasOwnProperty.call(PLANET_ZH, id) ? PLANET_ZH[id as keyof typeof PLANET_ZH] : id);
 
-/** 兼容扁平入参（直接传出生字段，等同 BIRTH）与 {birth, at} 嵌套入参 */
-function normalizeTiming(input: TimingInput | FlatBirth): { birth: TimingInput['birth']; at?: Date } {
-  let birth: TimingInput['birth'];
-  let at: Date | undefined;
+/**
+ * 兼容两种入参：
+ * - 扁平出生入参（app birthArgs 的活路径）：必须走统一时间层 resolveTime，按 city/place
+ *   查历史时区与 DST；旧实现 `utcOffsetHours ?? 8` 会把纽约/1988 沈阳 DST 静默算成 +8。
+ * - {birth, at} 嵌套入参：保留原有严格字段校验（坐标、偏移必填且 ±14 内），
+ *   换算同样交给统一层，保证与 paipanXingpan 的 UT 同源。
+ */
+function normalizeTiming(input: TimingInput | FlatBirth): {
+  birth: TimingInput['birth']; at?: Date; time: TimeResolution; warnings: string[];
+} {
+  const vInput = input as unknown as Record<string, unknown>;
+  const checkOffset = (off: unknown) => {
+    if (typeof off !== 'number' || !Number.isFinite(off) || Math.abs(off) > 14) {
+      throw new OutOfRangeError(`时区偏移 utcOffsetHours 必须是 -14 至 +14 的数值，收到 ${showValue(off)}`);
+    }
+  };
+
   if ('birth' in input && input.birth) {
-    birth = input.birth;
-    at = input.at;
-  } else {
-    const f = input as FlatBirth;
-    birth = {
-      year: f.year, month: f.month, day: f.day, hour: f.hour,
-      minute: f.minute, second: f.second,
-      lat: (f.lat ?? f.latitude) as number,
-      lonEast: (f.lonEast ?? f.longitude) as number,
-      utcOffsetHours: f.utcOffsetHours ?? 8,
+    const birth = input.birth;
+    const at = input.at;
+    // 统一校验：推运要吃星历，年份限 1600–2200；坐标必须成对给出（旧实现把缺省 lat 当 0，
+    // 等于把盘算在赤道上）；偏移必须在 ±14 小时内。
+    const v = validateDateTime(birth as unknown as Record<string, unknown>, {
+      yearRange: 'ephemeris',
+      label: '出生时间',
+    });
+    const geo = validateGeo(birth.lat, birth.lonEast, { required: true, label: '出生地' })!;
+    checkOffset(birth.utcOffsetHours);
+    if (at !== undefined && (!(at instanceof Date) || !Number.isFinite(at.getTime()))) {
+      throw new InvalidDateError('目标时刻 at 不是有效 Date');
+    }
+    const time = resolveTime({
+      year: v.year, month: v.month, day: v.day,
+      hour: v.hour, minute: v.minute, second: v.second,
+      lat: geo.lat, lonEast: geo.lon, utcOffsetHours: birth.utcOffsetHours,
+    });
+    return {
+      birth: {
+        ...birth,
+        year: v.year, month: v.month, day: v.day,
+        hour: v.hour, minute: v.minute, second: v.second,
+        lat: geo.lat, lonEast: geo.lon,
+        utcOffsetHours: time.utcOffsetHours,
+      },
+      at,
+      time,
+      warnings: mergeWarnings(v.warnings, time.warnings),
     };
   }
-  // 统一校验：推运要吃星历，年份限 1600–2200；坐标必须成对给出（旧实现把缺省 lat 当 0，
-  // 等于把盘算在赤道上）；偏移必须在 ±14 小时内。
-  const v = validateDateTime(birth as unknown as Record<string, unknown>, {
-    yearRange: 'ephemeris',
-    label: '出生时间',
+
+  // —— 扁平入参：与 paipanXingpan 共用统一时间层 ——
+  const f = input as FlatBirth;
+  const v = validateDateTime(vInput, { yearRange: 'ephemeris', label: '出生时间' });
+  const hasCity = !!(f.city ?? f.place);
+  const geo = validateGeo(f.lat ?? f.latitude, f.lonEast ?? f.longitude, {
+    required: !hasCity, label: '出生地',
   });
-  const geo = validateGeo(birth.lat, birth.lonEast, { required: true, label: '出生地' })!;
-  const off = birth.utcOffsetHours;
-  if (typeof off !== 'number' || !Number.isFinite(off) || Math.abs(off) > 14) {
-    throw new OutOfRangeError(`时区偏移 utcOffsetHours 必须是 -14 至 +14 的数值，收到 ${showValue(off)}`);
-  }
-  if (at !== undefined && (!(at instanceof Date) || !Number.isFinite(at.getTime()))) {
+  if (f.utcOffsetHours !== undefined) checkOffset(f.utcOffsetHours);
+  if (f.at !== undefined && (!(f.at instanceof Date) || !Number.isFinite(f.at.getTime()))) {
     throw new InvalidDateError('目标时刻 at 不是有效 Date');
+  }
+  const time = resolveTime({
+    year: v.year, month: v.month, day: v.day,
+    hour: v.hour, minute: v.minute, second: v.second,
+    city: f.city, place: f.place,
+    lat: f.lat ?? f.latitude, lonEast: f.lonEast ?? f.longitude,
+    utcOffsetHours: f.utcOffsetHours, trueSolarTime: f.trueSolarTime,
+    tzPolicy: f.tzPolicy, preferCoordinates: f.preferCoordinates,
+  });
+  // 与 normalizeAstroInput 同口径：显式坐标若给了就用它，否则用城市/统一层补出的坐标。
+  const lat = geo ? geo.lat : time.latitude;
+  const lon = geo ? geo.lon : time.longitude;
+  if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    throw new Error('古典推运缺少有效的出生地纬度/经度（lat/latitude、lonEast/longitude）');
   }
   return {
     birth: {
-      ...birth,
       year: v.year, month: v.month, day: v.day,
       hour: v.hour, minute: v.minute, second: v.second,
-      lat: geo.lat, lonEast: geo.lon,
+      lat, lonEast: lon,
+      utcOffsetHours: time.utcOffsetHours,
     },
-    at,
+    at: f.at,
+    time,
+    warnings: mergeWarnings(v.warnings, time.warnings),
   };
 }
 
-export function guDianTuiYun(rawInput: TimingInput | FlatBirth): { profection: ProfectionInfo; firdaria: FirdariaInfo } {
+export function guDianTuiYun(rawInput: TimingInput | FlatBirth): {
+  profection: ProfectionInfo; firdaria: FirdariaInfo;
+  /** 生效的统一时间解析（含 city/历史 DST 的 utcOffsetHours、UT、warnings） */
+  time: TimeResolution;
+  utcOffsetHours: number;
+  warnings: string[];
+} {
   const input = normalizeTiming(rawInput);
   const eng = engine();
-  const natal = natalJdUt(input.birth);
+  const ut = input.time.utc;
+  const natal = julianDay(ut.year, ut.month, ut.day, ut.hour, ut.minute, ut.second);
 
   const at = input.at ?? new Date();
   const atJd = julianDay(
@@ -118,12 +175,11 @@ export function guDianTuiYun(rawInput: TimingInput | FlatBirth): { profection: P
   );
 
   // 上升星座序号：独立重算一次本命盘（轻量），ascSign 也可由调用方从 NatalChart 传入。
+  // 直接用统一层给的 UT（与 paipanXingpan 的 julianDay/eng.chart 输入逐字段同源），
+  // 不再用 Date.UTC 自行按偏移回算（0–99 年还会被 Date.UTC 映射成 1900+）。
   const bd = input.birth;
-  const nd = new Date(Date.UTC(bd.year, bd.month - 1, bd.day, bd.hour, bd.minute ?? 0, bd.second ?? 0));
-  nd.setUTCMinutes(nd.getUTCMinutes() - bd.utcOffsetHours * 60);
   const natalChart = eng.chart(
-    nd.getUTCFullYear(), nd.getUTCMonth() + 1, nd.getUTCDate(),
-    nd.getUTCHours(), nd.getUTCMinutes(), nd.getUTCSeconds(),
+    ut.year, ut.month, ut.day, ut.hour, ut.minute, ut.second,
     bd.lat, bd.lonEast, 'whole_sign',
   );
   const ascSign = Math.floor((((natalChart.angles.asc % 360) + 360) % 360) / 30);
@@ -155,6 +211,9 @@ export function guDianTuiYun(rawInput: TimingInput | FlatBirth): { profection: P
       sub: f.sub ?? '',
       subName: ZH(f.sub ?? ''),
     },
+    time: input.time,
+    utcOffsetHours: input.time.utcOffsetHours,
+    warnings: input.warnings,
   };
 }
 

@@ -218,7 +218,11 @@ export function paiBazi(input: BaziInput): BaziResult {
   const yearYang = GAN_YIN_YANG[yearGan] === '阳';
   const forward = gender === '男' ? yearYang : !yearYang;
 
-  const yun = ec.getYun(genderCode);
+  // 2026-12-19 审计修复 A1-P1：大运必须与页面年/月柱同源。年/月柱由 lunarJq
+  // （节气绝对时刻钟面）派生；旧实现用真太阳时钟面的 ec.getYun()，在东经偏西且
+  // 交节前后会让「顺行/逆行」与大运干支与本页四柱互相矛盾。ecJq 与 lunarJq 同源，
+  // sameBasis 时就是同一个 ec。
+  const yun = ecJq.getYun(genderCode);
   // 20 步 × 10 年 = 覆盖 200 年：旧值 11 只到第 10 步（约 107 岁），跨世纪的大运
   // （如 1900 年生排到 2100 年）会断尾。补到 21（首项为起运前，列表取 20 步）。
   const raw = yun.getDaYun(21);

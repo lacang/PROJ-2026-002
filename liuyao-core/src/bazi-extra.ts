@@ -912,14 +912,17 @@ export interface WangShuaiEvidence {
   /** 五行占比（比劫+印星，与断语卡同口径，仅作参考，不参与定强弱） */
   deshi: { ratio: number; mine: number; total: number; text: string };
   items: WangShuaiItem[];
-  /** 定强弱分：得令分 + 日支生扶 1 分（与 verdicts.judgeBazi 同型） */
+  /**
+   * 定强弱分：得令分 + 日支生扶/克耗分（同气/生我 +1，克我/我克 -1，其他 0），
+   * 与 app/js/verdicts.js 的 baziStrength 同口径。
+   */
   score: number;
-  conclusion: '偏旺' | '偏弱';
+  conclusion: '偏旺' | '偏弱' | '中和';
   conclusionText: string;
   /** 与 app/js/verdicts.js judgeBazi 的定强弱是否一致（漂移探针，非流派比对） */
   consistent: boolean;
   /** 复刻 verdicts.js 公式得出的结论；与 conclusion 不等即表示两处公式已分叉 */
-  legacyConclusion: '偏旺' | '偏弱';
+  legacyConclusion: '偏旺' | '偏弱' | '中和';
   note: string;
 }
 
@@ -1023,9 +1026,11 @@ export function wangShuaiEvidence(bz: BaziResult): WangShuaiEvidence {
   const deshiText = `比劫+印星（${me}+${shengWoWx}）共 ${mine}/${total}，占 ${Math.round(ratio * 100)}%${ratio >= 0.5 ? '（得势）' : ratio <= 0.25 ? '（失势）' : '（势均）'}`;
   items.push({ label: ratio >= 0.5 ? '得势' : ratio <= 0.25 ? '失势' : '势均', text: deshiText, src: '《渊海子平·论日主强弱》（参考项，不参与定强弱）', good: ratio >= 0.5 ? true : ratio <= 0.25 ? false : null });
 
-  // ⑥ 定强弱：与 verdicts.judgeBazi 同型（得令分 + 日支生扶 1 分 > 0 判旺）
-  const score = delingScore + (dediHit ? 1 : 0);
-  const conclusion: '偏旺' | '偏弱' = score > 0 ? '偏旺' : '偏弱';
+  // ⑥ 定强弱：与 verdicts.judgeBazi 同口径（得令分 + 日支生扶/克耗分；>0 偏旺、<0 偏弱、=0 中和）。
+  // 2026-12-19 审计修复 A1-P1：旧实现只加日支生扶 +1、漏掉克耗 -1，且只分两档，
+  // 与断语卡 baziStrength（日支 -1、0 为中和）长期分叉。dedi.score 已算好 -1/0/+1，直接采用。
+  const score = delingScore + dediScore;
+  const conclusion: '偏旺' | '偏弱' | '中和' = score > 0 ? '偏旺' : score < 0 ? '偏弱' : '中和';
 
   // 漂移探针：独立复刻 app/js/verdicts.js judgeBazi 的公式（月令：同气/生我 +2、我生/我克 -1、
   // 克我 -2；日支：同气/生我 +1），与本文件结论比对。verdicts.js 已修正「生」两支的方向，
@@ -1036,12 +1041,16 @@ export function wangShuaiEvidence(bz: BaziResult): WangShuaiEvidence {
       : KE[mWx] === me ? -2
         : KE[me] === mWx ? -1 : 0;
   const legacyDayGood = dWx === me || SHENG[dWx] === me; // 日支同气或日支生我 → 生扶
-  const legacyScore = legacyDeling + (legacyDayGood ? 1 : 0);
-  const legacyConclusion: '偏旺' | '偏弱' = legacyScore > 0 ? '偏旺' : '偏弱';
+  // 与 baziStrength 同日支口径：克我 / 我克 -1，其余 0；0 分三档判中和。
+  const legacyDayBad = KE[dWx] === me || KE[me] === dWx;
+  const legacyScore = legacyDeling + (legacyDayGood ? 1 : legacyDayBad ? -1 : 0);
+  const legacyConclusion: '偏旺' | '偏弱' | '中和' = legacyScore > 0 ? '偏旺' : legacyScore < 0 ? '偏弱' : '中和';
 
   const conclusionText = conclusion === '偏旺'
     ? `日主${me}偏旺——喜财（我克）、官杀（克我）、食伤（我生）来克泄，忌再添印比。`
-    : `日主${me}偏弱——喜印（生我）、比劫（同我）来生扶，忌财官食伤再耗。`;
+    : conclusion === '偏弱'
+      ? `日主${me}偏弱——喜印（生我）、比劫（同我）来生扶，忌财官食伤再耗。`
+      : `日主${me}中和——财官食伤与印比相抵，取用不可只凭身强身弱，需结合月令调候与大运。`;
 
   return {
     monthState,
@@ -1056,7 +1065,7 @@ export function wangShuaiEvidence(bz: BaziResult): WangShuaiEvidence {
     conclusionText,
     consistent: conclusion === legacyConclusion,
     legacyConclusion,
-    note: '定强弱：得令（同气/生我 +2，我生/我克 -1，克我 -2）＋ 日支生扶 +1，合计 >0 判偏旺，与 app/js/verdicts.js judgeBazi 同型公式；日支克耗不减分，只作依据列出。',
+    note: '定强弱：得令（同气/生我 +2，我生/我克 -1，克我 -2）＋ 日支（同气/生我 +1，克我/我克 -1，其他 0），合计 >0 偏旺、<0 偏弱、=0 中和，与 app/js/verdicts.js judgeBazi 同口径。',
   };
 }
 

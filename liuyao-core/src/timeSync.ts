@@ -102,7 +102,11 @@ export function resolvePaipanTime(input: TimeResolveInput): PaipanTimeState {
 
   // 关键：civilForPaipan 交出来的钟面已经折过夏令时与真太阳时，
   // 这里必须关掉 solarToSiZhu 自带的中国夏令时还原，否则 DST 被减两遍。
-  const sz = solarToSiZhu(civil, { applyChinaDst: false });
+  // 2026-12-19 审计修复 A1-P1：年/月柱必须与 bazi.ts/paipan.ts 一样，按
+  // `eff.switchCivil`（绝对时刻钟面）比对节气。此前漏传 jieqiBasis，节气交界
+  // 且经度偏西时（如乌鲁木齐小寒前后）会出现 resolvePaipanTime 月柱仍是旧月、
+  // 而同页八字已换月的情况。
+  const sz = solarToSiZhu(civil, { applyChinaDst: false, jieqiBasis: eff.switchCivil });
 
   // 当日自然日（12:00）的日柱：用来判断 23:00 换日是否已把日柱推进到次日。
   // 只在「折算后钟面时刻 ≥ 23 点」时才可能不同，其余情况跳过（省一次历算）。

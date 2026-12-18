@@ -15,7 +15,8 @@
  *
  * 所以本门禁通过 CDP 驱动，做四件 dump-dom 做不到的事：
  *   1) 等 `navigator.serviceWorker.ready`，数 `caches.open(CACHE).keys()` 是否等于 sw.js 里 ASSETS 的条数
- *      （这同时验证了"预缓存清单里的每个文件都真实存在"——addAll 是 all-or-nothing）；
+ *      （逐项断言 ASSETS 全进缓存，因此同时验证清单里每个文件真实存在；当前 install 逐条 add、
+ *      单项失败只 console.warn，不再用 addAll 的整批失败语义）；
  *   2) 确认页面被 SW 接管（navigator.serviceWorker.controller 非空）；
  *   3) **优雅关闭**浏览器，让 CacheStorage 真正落盘；
  *   4) 断网（静态服务对任何请求直接掐 socket，使 fetch reject）后同 profile 再开一次，
@@ -147,7 +148,7 @@ try {
     if (missing.length) {
       addFail('precache-missing',
         `SW 预缓存清单里 ${missing.length} 项没进缓存（缓存共 ${probe.keys} 项 / sw.js ASSETS ${assets.length} 项）。` +
-        `addAll 是 all-or-nothing，缺一个整批失败，离线必然缺资源。\n  缺失：${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ` …共 ${missing.length} 个` : ''}`);
+        `安装是逐条 add + 容错，缺项不会让整批失败，但离线到这一页时仍会缺资源；请把清单/构建问题修到 0 缺项。\n  缺失：${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ` …共 ${missing.length} 个` : ''}`);
     }
     notes.push(`在线预热：SW active=${probe.active} / controller=${probe.controller} / 缓存 ${probe.keys} 项，ASSETS ${assets.length} 项全命中=${missing.length === 0}，等待 ${ready.ms}ms`);
   }

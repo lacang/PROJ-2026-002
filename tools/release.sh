@@ -63,6 +63,10 @@ echo "════════ 阶段 2/4：bump 版本号 $OLD → $NEW ══�
 bash tools/bump-version.sh "$OLD" "$NEW" || { echo "[release] ❌ bump 失败（bump-version.sh 自带三闸门），已中止。" >&2; exit 1; }
 
 echo ""
+echo "════════ 阶段 2.5/4：同步 AI 资料包样例版本（appVersion 读自 app/sw.js）════════"
+node tools/ai-pack-sample.mjs >/dev/null || { echo "[release] ❌ AI 资料包样例重生成失败，已中止。" >&2; exit 1; }
+
+echo ""
 echo "════════ 阶段 3/4：终点门禁（全套，断言新版本 $NEW）════════"
 GATE_REPORT="$(mktemp /tmp/qt-gates-XXXXXX.json)"
 if [ "$SKIP_TESTS" -eq 1 ]; then
@@ -84,7 +88,7 @@ if [ "$NO_RECORD" -eq 1 ]; then
   echo "[release] 已按 --no-record 跳过发布记录"
 else
   node tools/release-record.mjs --version "$NEW" --gate-report "$GATE_REPORT" --note "${NOTE:-发布 $NEW：门禁全绿（静态 ESM / 真实浏览器启动 / SW 离线 / 桩测 / 复现码 e2e）}" \
-    --url "https://8xjmbcxsf9.page.coze.site" --url "https://lacang.github.io/qintianjian/" || exit 1
+    --url "https://lacang.github.io/PROJ-2026-002/" || exit 1
 fi
 rm -f "$GATE_REPORT"
 
@@ -92,11 +96,12 @@ echo ""
 echo "════════ 发版前置完成（v$NEW 已 bump 且门禁全绿）════════"
 cat <<EOF
 接下来按顺序做（缺一不可）：
-  1. 提交并推送双远端：
-       git add -A && git commit -m "feat(v$NEW): <说明>"
+  1. 只提交本次改动路径并推送唯一主远端 origin（GitHub）：
+       git add <本次实际改动路径> && git commit -m "feat(v$NEW): <说明>"
        git push
   2. 部署（部署前会再跑一遍门禁，脏工作区会被拒绝）：
-       bash tools/deploy.sh --note "v$NEW"
-  3. 部署后核验：tools/deploy.sh 会自动核对线上 sw.js 版本号并写进 releases/v$NEW.json
+       QT_DEPLOY_REPORT=releases/v$NEW.deploy.json bash tools/deploy.sh --note "v$NEW"
+  3. 把部署报告补进发布记录（如第 2 步设置了 QT_DEPLOY_REPORT）：
+       node tools/release-record.mjs --version $NEW --deploy-report releases/v$NEW.deploy.json
   4. 归档记忆：recent_memory/ + MEMORY.md 状态锚点
 EOF

@@ -11,8 +11,11 @@
 //
 // 用法：node v91_src/check_tarot_view.mjs [--dump]
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const APP = '/Coze/Drive/编程专家/每日六爻/app/';
+// 2026-12-19 审计修复 A4-01：按脚本位置推导仓库 app/，不再读旧机器的 /Coze 目录。
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'app') + path.sep;
 const TMP = '/tmp/tarot122/app/';
 const DUMP = process.argv.includes('--dump');
 
@@ -123,11 +126,19 @@ const shell = V.renderTarot();
 chk(/tr-wrap/.test(shell) && /id="tr-result"/.test(shell), 'renderTarot 产出 tr-wrap + tr-result 壳');
 chk(/--card-r:860\/1433/.test(shell), 'RWS 比例 --card-r:860/1433 注入（防小牌被拉胖）');
 
-// ============ 3. mountTarot 落座牌桌（v109 起的主屏） ============
+// ============ 3. mountTarot 落座流程（v129：先选牌阵/牌组，再进牌桌） ============
 V.initTarot();
 body.innerHTML = V.renderTarot();
 V.mountTarot();
-chk(tableMounted(), '首次进入塔罗：落座全屏牌桌（.tr-table 在 DOM）');
+// v129 起首次进入先到「落座」页（选牌阵 → 选牌组 → 洗牌），不再直接进牌桌。
+// 旧断言写的是 v109 的“进视图即牌桌”，current 已变；这里锁当前真实流程。
+chk(/tr-setup/.test(resultHTML()), '首次进入塔罗：先落座选牌阵/牌组（tr-setup）');
+chk(/data-tr-spread-pick="three-time"/.test(resultHTML()), '落座页列出三牌阵可选');
+chk(/id="tr-go-table"/.test(resultHTML()), '落座页有「洗牌开牌」入口');
+// 用测试钩子直接进入牌桌，验证牌桌结构与 v115 回归（后续流程仍走亲手落牌）
+V.tarotSetTableForTest('three-time', 'fan');
+V.mountTarot();
+chk(tableMounted(), '进入牌桌：.tr-table 在 DOM');
 chk(/id="trt-canvas"/.test(resultHTML()), '牌桌含 canvas 桌面');
 chk(/id="trt-layout"/.test(resultHTML()), '牌桌含展牌形式切换（v115 只留牌堆/扇面）');
 chk(!/id="trt-bridge"|拱桥/.test(resultHTML()), '拱桥展牌已撤下（v115）');

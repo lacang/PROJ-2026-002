@@ -524,7 +524,7 @@ describe('旺衰依据 · 逐条可指认', () => {
     expect(ws.deling.hit).toBe(true);
     expect(ws.dedi.hit).toBe(false);
     expect(ws.dedi.text).toContain('日支克日主');
-    expect(ws.score).toBe(2);
+    expect(ws.score).toBe(1); // 得令 2 + 日支克耗 -1；旧版漏了日支 -1，这里锁住
     expect(ws.conclusion).toBe('偏旺');
     expect(ws.counts).toEqual({ 得令: 1, 得地: 0, 得生: 0, 得助: 2 });
   });
@@ -569,7 +569,8 @@ describe('旺衰依据 · 逐条可指认', () => {
   });
 
   it('批量自证：248 盘（1980–2010 各季）consistent 全为 true，且结论与独立算式一致', () => {
-    // 独立算式（不引用被测模块的表）：月令同气/生我 +2、我生/我克 −1、克我 −2；日支同气/生我 +1
+    // 独立算式（不引用被测模块的表）：月令同气/生我 +2、我生/我克 −1、克我 −2；
+    // 日支同气/生我 +1、克我/我克 −1、其他 0；>0 偏旺、<0 偏弱、=0 中和。
     const SHENG: Record<string, string> = { 木: '火', 火: '土', 土: '金', 金: '水', 水: '木' };
     const KE: Record<string, string> = { 木: '土', 土: '水', 水: '火', 火: '金', 金: '木' };
     const ZHI_WX: Record<string, string> = { 子: '水', 丑: '土', 寅: '木', 卯: '木', 辰: '土', 巳: '火', 午: '火', 未: '土', 申: '金', 酉: '金', 戌: '土', 亥: '水' };
@@ -580,12 +581,13 @@ describe('旺衰依据 · 逐条可指认', () => {
       const me = bz.dayMasterWuXing;
       const mw = ZHI_WX[bz.month.zhi], dw = ZHI_WX[bz.day.zhi];
       const deling = mw === me || SHENG[mw] === me ? 2 : SHENG[me] === mw || KE[me] === mw ? -1 : -2;
-      const dedi = dw === me || SHENG[dw] === me ? 1 : 0;
-      const expectConc = deling + dedi > 0 ? '偏旺' : '偏弱';
+      const dedi = dw === me || SHENG[dw] === me ? 1 : KE[dw] === me || KE[me] === dw ? -1 : 0;
+      const total = deling + dedi;
+      const expectConc = total > 0 ? '偏旺' : total < 0 ? '偏弱' : '中和';
       const ws = wangShuaiEvidence(bz);
       n++;
-      if (!ws.consistent || ws.conclusion !== expectConc) {
-        bad.push(`${bz.year.ganZhi}${bz.month.ganZhi}${bz.day.ganZhi} 库=${ws.conclusion} 算=${expectConc} consistent=${ws.consistent}`);
+      if (!ws.consistent || ws.conclusion !== expectConc || ws.score !== total) {
+        bad.push(`${bz.year.ganZhi}${bz.month.ganZhi}${bz.day.ganZhi} 库=${ws.conclusion}/${ws.score} 算=${expectConc}/${total} consistent=${ws.consistent}`);
       }
     }
     expect(n).toBe(248);
@@ -595,8 +597,10 @@ describe('旺衰依据 · 逐条可指认', () => {
   it('结论文本与月令状态自洽，且不改断语卡结论字段', () => {
     for (const bz of [BEN, QIANLONG, ZENG, MAO, CASE1985]) {
       const ws = wangShuaiEvidence(bz);
-      expect(['偏旺', '偏弱']).toContain(ws.conclusion);
-      expect(ws.conclusionText).toContain(ws.conclusion === '偏旺' ? '喜财' : '喜印');
+      expect(['偏旺', '偏弱', '中和']).toContain(ws.conclusion);
+      if (ws.conclusion === '偏旺') expect(ws.conclusionText).toContain('喜财');
+      else if (ws.conclusion === '偏弱') expect(ws.conclusionText).toContain('喜印');
+      else expect(ws.conclusionText).toContain('中和');
       expect(ws.monthState.text).toContain(ws.monthState.state);
       expect(ws.items.length).toBeGreaterThanOrEqual(3);
     }

@@ -9,45 +9,45 @@
    ========================================================================== */
 
 /* P0-3 全局错误捕获：模块一执行就装，早于任何视图渲染 */
-import('./errors.js?v=136').then((m) => m.installGlobalErrorHooks()).catch(() => { /* boot.js 兜底 */ });
+import('./errors.js?v=137').then((m) => m.installGlobalErrorHooks()).catch(() => { /* boot.js 兜底 */ });
 
 /** 视图模块清单：键名用于 boot() 里解构，值是可被 tools/check-modules.mjs 校验的字面量 */
 const SPECS = {
-  'state.js': './state.js?v=136',
-  'zischool.js': './zischool.js?v=136',
-  'qintian.js': './qintian.js?v=136',
-  'panview.js': './panview.js?v=136',
-  'baziview.js': './baziview.js?v=136',
-  'meihuaview.js': './meihuaview.js?v=136',
-  'hecanview.js': './hecanview.js?v=136',
-  'qimenview.js': './qimenview.js?v=136',
-  'astroview.js': './astroview.js?v=136',
-  'astromodes.js': './astromodes.js?v=136',
-  'vedicview.js': './vedicview.js?v=136',
-  'zhuyou/zhuyouview.js': './zhuyou/zhuyouview.js?v=136',
-  'yangzhai/yangzhaiview.js': './yangzhai/yangzhaiview.js?v=136',
-  'ziweiview.js': './ziweiview.js?v=136',
-  'interact.js': './interact.js?v=136',
-  'cardsview.js': './cardsview.js?v=136',
-  'skyview.js': './skyview.js?v=136',
-  'globe.js': './globe.js?v=136',
-  'mansionview.js': './mansionview.js?v=136',
-  'cast.js': './cast.js?v=136',
-  'sharecode.js': './sharecode.js?v=136',
-  'force-refresh.js': './force-refresh.js?v=136',
-  'tipview.js': './tipview.js?v=136',
-  'cases.js': './cases.js?v=136',
-  'askview.js': './askview.js?v=136',
-  'classic/classicview.js': './classic/classicview.js?v=136',
-  'placeui.js': './placeui.js?v=136',
-  'geo.js': './geo.js?v=136',
-  'ritual.js': './ritual.js?v=136',
-  'homecards.js': './homecards.js?v=136',
-  'daliurenview.js': './daliurenview.js?v=136',
-  'xiaoliurenview.js': './xiaoliurenview.js?v=136',
-  'geomancyview.js': './geomancyview.js?v=136',
-  'tibetview.js': './tibetview.js?v=136',
-  'tarotview.js': './tarotview.js?v=136',
+  'state.js': './state.js?v=137',
+  'zischool.js': './zischool.js?v=137',
+  'qintian.js': './qintian.js?v=137',
+  'panview.js': './panview.js?v=137',
+  'baziview.js': './baziview.js?v=137',
+  'meihuaview.js': './meihuaview.js?v=137',
+  'hecanview.js': './hecanview.js?v=137',
+  'qimenview.js': './qimenview.js?v=137',
+  'astroview.js': './astroview.js?v=137',
+  'astromodes.js': './astromodes.js?v=137',
+  'vedicview.js': './vedicview.js?v=137',
+  'zhuyou/zhuyouview.js': './zhuyou/zhuyouview.js?v=137',
+  'yangzhai/yangzhaiview.js': './yangzhai/yangzhaiview.js?v=137',
+  'ziweiview.js': './ziweiview.js?v=137',
+  'interact.js': './interact.js?v=137',
+  'cardsview.js': './cardsview.js?v=137',
+  'skyview.js': './skyview.js?v=137',
+  'globe.js': './globe.js?v=137',
+  'mansionview.js': './mansionview.js?v=137',
+  'cast.js': './cast.js?v=137',
+  'sharecode.js': './sharecode.js?v=137',
+  'force-refresh.js': './force-refresh.js?v=137',
+  'tipview.js': './tipview.js?v=137',
+  'cases.js': './cases.js?v=137',
+  'askview.js': './askview.js?v=137',
+  'classic/classicview.js': './classic/classicview.js?v=137',
+  'placeui.js': './placeui.js?v=137',
+  'geo.js': './geo.js?v=137',
+  'ritual.js': './ritual.js?v=137',
+  'homecards.js': './homecards.js?v=137',
+  'daliurenview.js': './daliurenview.js?v=137',
+  'xiaoliurenview.js': './xiaoliurenview.js?v=137',
+  'geomancyview.js': './geomancyview.js?v=137',
+  'tibetview.js': './tibetview.js?v=137',
+  'tarotview.js': './tarotview.js?v=137',
 };
 
 /**
@@ -113,9 +113,9 @@ const VIEW_KEY = {
 
 /** 视图专属样式：跟模块一起懒装（首屏只留 style.css + place.css + planet-hour.css） */
 const VIEW_CSS = {
-  classic: './css/classic.css?v=136', tarot: './css/tarot.css?v=136',
-  tibet: './css/tibet.css?v=136', vedic: './css/vedic.css?v=136',
-  zhuyou: './css/zhuyou.css?v=136', yangzhai: './css/yangzhai.css?v=136',
+  classic: './css/classic.css?v=137', tarot: './css/tarot.css?v=137',
+  tibet: './css/tibet.css?v=137', vedic: './css/vedic.css?v=137',
+  zhuyou: './css/zhuyou.css?v=137', yangzhai: './css/yangzhai.css?v=137',
 };
 
 /** 已装视图模块：视图名 → 模块命名空间 */
@@ -199,7 +199,7 @@ function loadView(name) {
 /** astromodes（36 盘型键 / 本命2 / 重置城市）只在占星页用得到，跟着 astro 一起懒装 */
 let _astroMods = null;
 function astroMods() {
-  if (!_astroMods) _astroMods = import('./astromodes.js?v=136');
+  if (!_astroMods) _astroMods = import('./astromodes.js?v=137');
   return _astroMods;
 }
 
@@ -450,7 +450,14 @@ function liuyaoCode() {
 function applyCodeCfg(d) {
   if (!d || d.version < 2) return;
   if (d.lateZi && cfg.lateZi !== d.lateZi) { cfg.lateZi = d.lateZi; saveCfg(); }
-  if (cfg.apparentSolarTime !== !!d.apparentSolarTime) { cfg.apparentSolarTime = !!d.apparentSolarTime; saveCfg(); }
+  // 复现码仍叫 apparentSolarTime（字段格式不变），它对应唯一口径 cfg.trueSolarTime；
+  // 写回时两个字段一起同步，避免 UI 与排盘口径分叉。
+  const wantTst = !!d.apparentSolarTime;
+  if (cfg.trueSolarTime !== wantTst || cfg.apparentSolarTime !== wantTst) {
+    cfg.trueSolarTime = wantTst;
+    cfg.apparentSolarTime = wantTst;
+    saveCfg();
+  }
   if (d.geo) panAt.geo = { longitude: d.geo.lon, latitude: d.geo.lat, place: `${d.geo.lon.toFixed(2)}°E ${d.geo.lat.toFixed(2)}°N` };
 }
 
@@ -513,7 +520,8 @@ function codeInfo(kind) {
     // v121 复现码 v2：统一注入计算配置（晚子时流派 / 真太阳时 / 观测地）
     if (info && info.data) {
       if (info.data.lateZi == null) info.data.lateZi = cfg.lateZi;
-      if (info.data.apparentSolarTime == null) info.data.apparentSolarTime = !!cfg.apparentSolarTime;
+      // 码里字段名保持 apparentSolarTime（兼容旧码），值取唯一口径 trueSolarTime
+      if (info.data.apparentSolarTime == null) info.data.apparentSolarTime = cfg.trueSolarTime !== false;
       if (kind !== 'astro' && info.data.lon == null && panAt.geo && Number.isFinite(panAt.geo.longitude)) {
         info.data.lon = panAt.geo.longitude;
         info.data.lat = panAt.geo.latitude;
@@ -852,7 +860,7 @@ function renderHistory() {
   }
 
   box.innerHTML = show.map((c) => `
-    <div class="h-item ${c.pinned ? 'pinned' : ''}" data-id="${c.id}">
+    <div class="h-item ${c.pinned ? 'pinned' : ''}" data-id="${escapeHtml(c.id)}">
       <div class="h-top">
         <span class="h-kind">${KIND_MARK[c.kind] || ''} ${KIND_LABEL[c.kind] || c.kind}</span>
         <span class="h-gua">${escapeHtml(c.title)}</span>
@@ -1299,7 +1307,7 @@ function setGender(g) {
  */
 export async function boot() {
   const M = await loadModules();
-  const E = await import('./errors.js?v=136');
+  const E = await import('./errors.js?v=137');
   ({ showError, errorHtml, renderWarnings, esc, showLoading, hideLoading, refreshScrollLock, clearRenderError, takeRenderError } = E);
 
   ({ $, $$, cfg, saveCfg, current, panAt, setPanAt, resetPanAt, birthDate, nowDate, resolveCastDate, copyText, toast, pad, parseLocalDateTime, toLocalInputValue, fmtMoment, escapeHtml, toSec,
@@ -1351,11 +1359,18 @@ export async function boot() {
     });
     // updateViaCache:'none' 强制每次注册都绕过 HTTP 缓存去检查 sw.js：
     // 托管侧不发 Cache-Control，微信/浏览器会启发式缓存旧 SW，导致新版长期下不去
-    window.addEventListener('load', () => {
+    const registerServiceWorker = () => {
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
         .then((reg) => { try { reg.update(); } catch { /* ignore */ } })
-        .catch(() => {});
-    });
+        .catch((err) => {
+          // 注册失败必须留痕：静默 catch 会让“SW 没注册”在门禁里只剩 hasReg=false
+          console.warn('[sw] 注册失败', err);
+        });
+    };
+    // boot() 是动态 import('./main.js') 之后才异步执行的，等走到这里时
+    // window 的 load 事件可能早就过去了；只挂 load 监听会让 register() 永不执行。
+    if (document.readyState === 'complete') registerServiceWorker();
+    else window.addEventListener('load', registerServiceWorker, { once: true });
   }
 
   // 全局轻触反馈：全盘可点元素按下即轻微震动一下（iOS Safari 不支持 vibrate，用视觉反馈兜底）

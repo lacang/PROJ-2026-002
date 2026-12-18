@@ -34,15 +34,15 @@ import {
   FEEDBACK, feedbackEffect, topicsOf, poolNodes,
   debateList, getDebate, debateFor, stanceOf, debateAfterword,
   exploreEntries, detailLayers, correctionsFor, visibleRelations,
-} from './classic-core.js?v=136';
-import { readingOf, THEMES, themeById, themeSeq, LINK_LABEL } from './reading.js?v=136';
-import { guard } from '../errors.js?v=136'; // 错误边界（P0-2）：渲染抛错不再白屏
+} from './classic-core.js?v=137';
+import { readingOf, THEMES, themeById, themeSeq, LINK_LABEL } from './reading.js?v=137';
+import { guard } from '../errors.js?v=137'; // 错误边界（P0-2）：渲染抛错不再白屏
 import {
   loadMarks, setMark, markOf, markStats, keptIds,
   MARK_KEEP, MARK_DOUBT,
-} from './feed-state.js?v=136';
-import { renderFeedPanel, bindFeedGesture, doFeedAction, startNextRound } from './feed.js?v=136';
-import { $, $$, toast } from '../state.js?v=136';
+} from './feed-state.js?v=137';
+import { renderFeedPanel, bindFeedGesture, doFeedAction, startNextRound } from './feed.js?v=137';
+import { $, $$, toast } from '../state.js?v=137';
 
 const NOTE_KEY = 'qintian.classic.journal';   // 思想手记：{ nodeId: [{ text, at, fb }] }
 
@@ -1127,5 +1127,8 @@ export function classicAudit() {
 }
 
 /* P0-2 错误边界：以上渲染入口统一兜底（audit3 · r1/r4 实测这些文件 catch 数为 0） */
-export const renderClassic = guard(__renderClassic, '经典列表渲染失败', '#view-classic');
-export const renderClassicDetail = guard(__renderClassicDetail, '经典详情渲染失败', '#view-classic');
+// 错误只替换各自的内容容器（#classic-body / #classic-detail-body），不整块清掉视图外壳：
+// 否则 guard 里写进 #view-classic 的 HTML 会换掉 main.js 正在赋值的 #classic-body，
+// 切走再切回时容器已不在，模块永久卡在错误态（audit-r1-web A3-04）。
+export const renderClassic = guard(__renderClassic, '经典列表渲染失败', '#classic-body');
+export const renderClassicDetail = guard(__renderClassicDetail, '经典详情渲染失败', '#classic-detail-body');

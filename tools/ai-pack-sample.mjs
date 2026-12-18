@@ -1,4 +1,4 @@
-// v123 阶段二 · 第一步样例生成器（六份真实资料包）
+// AI 协作资料包样例生成器（六份真实资料包；appVersion 跟随 app/sw.js 当前版本）
 //
 // 用途：用真实的排盘/抽牌数据，跑 buildAiPack() 的三种模式 × 六爻/塔罗，
 //      把结果同时落成「可读文本(.txt)」与「结构化 JSON(.json)」，供人工验收。
@@ -29,6 +29,16 @@ globalThis.window = globalThis;
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+// 2026-12-19 审计修复 A4-03：样例里的 appVersion 不再写死 v123，而是读当前
+// app/sw.js 的 CACHE（`qintian-vNNN`）。这样版本 bump 后重跑生成器自动跟上，
+// 不会再出现“线上 v136、样例仍 v123”的漂移。
+const APP_VERSION = (() => {
+  try {
+    const sw = fs.readFileSync(path.join(ROOT, 'app/sw.js'), 'utf8');
+    const n = (sw.match(/qintian-v(\d+)/) || [])[1];
+    return n ? `v${n}` : 'v?';
+  } catch { return 'v?'; }
+})();
 const OUT = path.resolve(process.argv[2] || path.join(ROOT, 'aipack-samples'));
 
 const core = await import(path.join(ROOT, 'app/vendor/liuyao-core.js'));
@@ -81,7 +91,7 @@ const liuyaoCtx = {
   verdict: liuyaoVerdict,
   reading: liuyaoReading,
   meta: {
-    appVersion: 'v123',
+    appVersion: APP_VERSION,
     ruleVersion: 1,
     castAt: '2026-10-26 17:35',
     castMethod: '手工指定六爻值（少阳/少阴/老阳动/少阳/少阴/老阴动）',
@@ -121,7 +131,7 @@ const tarotCtx = {
   drawn: TAROT_DRAWN,
   verdict: { score: tarotScore, level: tv.cls, text: tv.text, desc: tv.desc },
   meta: {
-    appVersion: 'v123',
+    appVersion: APP_VERSION,
     question: '这段合作还要不要继续',
     drawnAt: '2026-10-26 17:35',
     reversalUsed: true,
@@ -157,7 +167,7 @@ const indexHtml = `<!DOCTYPE html>
 <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>钦天监 AI 协作资料包 · 六份样例合集（六爻×3 · 塔罗×3）</title>
-<meta name="description" content="钦天监 v123 AI 协作资料包六份样例合集，供大模型直接读取：排盘事实、程序分析、规则判断、典籍出处分层。">
+<meta name="description" content="钦天监 ${APP_VERSION} AI 协作资料包六份样例合集，供大模型直接读取：排盘事实、程序分析、规则判断、典籍出处分层。">
 <meta name="ai-content-kind" content="qintianjian-ai-pack-collection">
 <meta name="ai-pack-schema-version" content="1">
 <style>${AI_PACK_CSS}

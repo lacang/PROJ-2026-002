@@ -3,8 +3,11 @@
 // ②源码无 lenormand / data-tr-cat / catBar / curCat 残留
 // ③v119 三按钮 pointer-events 修复不回归
 // ④SW/import 闭包无悬挂的雷诺曼条目
-import { readFileSync } from 'node:fs';
-const APP = '/Coze/Drive/编程专家/每日六爻/app/';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+// 2026-12-19 审计修复 A4-01：路径从脚本自身位置推导。
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'app') + path.sep;
 const TMP = '/tmp/tarot120/app/';
 
 let err = 0;
@@ -57,6 +60,22 @@ globalThis.getComputedStyle = () => ({ aspectRatio: '' });
 let seed = 7;
 globalThis.Math.random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
 
+// 2026-12-19 审计修复 A4-01（后续）：本测试此前从不准备 /tmp/tarot120/app，
+// 干净机器上 import 必红。按 tarotview.js 自己的 import 清单复制当前 app（剥 ?v=），
+// 与 check_tarot_view.mjs 同一策略。
+mkdirSync(TMP + 'js', { recursive: true });
+mkdirSync(TMP + 'vendor', { recursive: true });
+writeFileSync(TMP + 'js/state.js', `export const $=(s,r)=>{const d=r||globalThis.document;if(!d)return null;return d.getElementById(String(s).replace(/^#/,''));};export const escapeHtml=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');export const toast=()=>{};`);
+const strip = f => readFileSync(APP + f, 'utf8').replace(/\.js\?v=\d+/g, '.js');
+const viewSrc0 = strip('js/tarotview.js');
+const deps = [...new Set([...viewSrc0.matchAll(/from\s+'([^']+)'/g)].map(m => m[1]))].filter(s => s.startsWith('./') || s.startsWith('../'));
+for (const dep of deps) {
+  const rel = dep.startsWith('../') ? dep.slice(3) : 'js/' + dep.slice(2);
+  if (rel === 'js/state.js') continue;
+  writeFileSync(TMP + rel, strip(rel));
+}
+writeFileSync(TMP + 'js/tarotview.js', viewSrc0);
+
 const V = await import('file://' + TMP + 'js/tarotview.js?t=' + Date.now());
 
 // 宿主挂点（同 main.js）
@@ -75,7 +94,9 @@ chk(!/lenormand|雷诺曼/i.test(html0), 'renderTarot 输出不含任何雷诺�
 V.initTarot();
 body.innerHTML = V.renderTarot();
 V.mountTarot();
-chk(tableMounted(), 'mountTarot 直接落座牌桌（.tr-table 在 DOM）');
+// v129 起先落座选牌阵/牌组，不再进视图即牌桌；这里只锁“纯塔罗、无分类分流”。
+chk(/tr-setup/.test(trResult.innerHTML), 'mountTarot 落座纯塔罗选牌阵/牌组页（v129）');
+chk(!/lenormand|雷诺曼/i.test(trResult.innerHTML), '落座页不含雷诺曼');
 chk(!('qintian.cards.cat' in globalThis.__ls), '不再写分类状态键 qintian.cards.cat');
 
 // ============ 源码无分类分流残留 ============
@@ -87,7 +108,7 @@ chk(src.includes("closest('[data-tr-flipall]')") && src.includes('revealAll()'),
 chk(src.includes("closest('#trt-read')"), '开牌解局委托链完整（v119 不回归）');
 
 // main.js 不再引用雷诺曼
-const mainSrc = readFileSync(TMP + 'js/main.js', 'utf8');
+const mainSrc = readFileSync(APP + 'js/main.js', 'utf8');
 chk(!/lenormand/i.test(mainSrc), 'main.js 无 lenormand 引用');
 
 // ============ v119 按钮 pointer-events 修复不回归 ============

@@ -38,7 +38,7 @@
 | `app/js/main.js` | 路由/tab 注册、页面挂载与初始化 |
 | `app/js/state.js` | 全局状态、localStorage、出生配置、排盘时刻覆盖 |
 | `app/js/ritual.js` | 起盘仪式三幕式（门 → 起 → 排），`RITUAL_PAGES`/`GATES` |
-| `app/js/cast.js` | 起卦输入、真太阳时开关（`cfg.apparentSolarTime`） |
+| `app/js/cast.js` | 起卦输入、真太阳时开关（唯一口径 `cfg.trueSolarTime`；`apparentSolarTime` 仅作复现码兼容镜像） |
 | `app/js/solartime.js` | 真太阳时/均时差/日出日落/**行星时**（纯本地 NOAA 算法） |
 | `app/js/geo.js` | **地点中心唯一真相源**：当前观测地（default/locate/manual）、拼音搜城市、定位反查 |
 | `app/js/citydata.js` | 离线城市库 `{n,py,ini,lat,lon,prov}`（363 城，纯本地无网络） |
@@ -56,7 +56,7 @@
 | `liuyao-core/src/**` | 核心计算层（TypeScript）：排盘、天文、纳甲、紫微、吠陀、玄空、牌阵数据 |
 | `app/sw.js` | Service Worker：`CACHE=qintian-vNN`，networkFirst + `cache:no-cache` |
 | `tools/bump-version.sh` | 一键改版本号（index.html 8 处、js import 164 处、sw CACHE） |
-| `tools/gates.sh` | **统一门禁（20 步）**：静态 ESM 模块图 → 经典板块纯函数自测 → 遇见板块自测 → vendor 同步 → 六爻核心测试 → 真实浏览器启动 → 经典板块交互 → 遇见板块交互 → 强制刷新与版本号 → 主题标签合规 → SW 离线 → 桩测 bundle 重建 → 塔罗冒烟 → v111 桩测 → 复现码 e2e → 塔罗数据 → 塔罗视图 → 塔罗 v119 → 塔罗 v120 → AI 资料包快照。任一步失败立即中止。`QT_GATE_REPORT=path` 输出 JSON 报告。**CI 只跑其中不依赖浏览器的 6 步（见 `.github/workflows/gates.yml`），CI 绿 ≠ 门禁全过** |
+| `tools/gates.sh` | **统一门禁（19 步，2026-12-19 审计后）**：静态 ESM 模块图 → 经典板块纯函数自测 → 遇见板块自测 → vendor 同步 → 六爻核心测试 → 真实浏览器启动 → 经典板块交互 → 遇见板块交互 → 强制刷新与版本号 → 主题标签合规 → SW 离线 → 桩测 bundle 重建 → 塔罗冒烟 → v111 桩测 → 复现码 e2e → 塔罗数据 → 塔罗视图 → 塔罗 v120 回归 → AI 资料包快照。任一步失败立即中止。`QT_GATE_REPORT=path` 输出 JSON 报告。**CI 只跑不依赖浏览器的子集：版本一致性 + 第 1–5、10、15–19 步（+ score-regression；见 `.github/workflows/gates.yml`）；浏览器/离线/交互/桩测仍需本地 `bash tools/gates.sh`，CI 绿 ≠ 门禁全过** |
 | `tools/test-classic.mjs` | **经典板块（《论语》）纯函数自测（76 项）**：**三种抽取机制的结构性保证**（今日相遇＝年度遍历，相邻两天必不同；问心＝当日队列，同日一轮内不重复且与问题文本无关；一念三观＝分层抽样，三条必来自三个不同群）、**五种反馈无重抽能力**（逐字段断言返回对象不含 redraw/resample/newSeed/seq/node/pick）、关系展示权限（不成立边不可展示 / 编辑阐释必带标记）、八层层序、26 节点覆盖、辩题完整性、**展示层不猜内容身份**（缺/非法 `display_class` 一律不展示，绝不兜底成「原典有据」）、**四类入口不借用彼此名字**（非关系入口只许 cluster/chapter/topic）、**标签正式数据 14 项**（每节点必有归属且 ≤4、`topicsOf` 与标签 `nodes` 双向一致、推荐不推自己且必共享主题、**存在同标签无边节点对**、**存在有关系但标签零交集节点对**、标签 id 不得出现在关系边两端、产品数据不含 `future_classics`）。 |
 | `tools/check-topics.mjs` | **主题标签正式数据合规（32 项，董事长 2026-10-31 批准转正）**：A 正式数据够格（`status=approved` 且留批准人、15—25 个、覆盖 26/26、每标签 ≥40 字归属依据与 ≥10 字边界、单条最多 4 个标签、约束①成立）、B 真的进了产品（条数与源一致、逐条一致、每节点双向一致、`validateClassic(strict)` 通过）、C 三条约束结构成立（**无关系边以标签为依据**、**标签 id 不在关系边两端**、**存在「同标签但无关系」的节点对**、**存在「有关系但标签零交集」的节点对**、源文件保留 `future_classics` 而产品数据无、推荐不含自己且必共享标签、孤立节点仍能拿到入口）、D 审核留痕（归档 v0.2 在案、两条原则、四条纪律、红线写明未获批准不得写入与跨经典只声明意图）。 |
 | `tools/test-classic-ui.mjs` | **经典板块交互测试（真实点击，68 项）**：同一序号 + 两个完全不同的问题必须抽到同一条；**★点完全部五种反馈当前抽到的条目一次都不变**；**★辩题未选立场时不展示任何注疏**；**★三张牌群名互不相同**；辩一辩不判定立场对错且可改主意；探索页真的列出 26 节点 / 9 群 / 5 个「独立」；已判不成立的关系不出现在详情页；**★空问题点「静心一问」不抽取、不消耗当日序号、不残留上次结果卡，并给出另一条路（今日相遇）**；**★孤立节点的主题推荐不冒充关系**（入口 `data-kind=topic`、显式写「主题推荐，非思想关系」、该区一个关系徽标都不许有）。断言一律用结构选择器（`data-act`/`data-fb`/`data-layer`/`data-kind`），不依赖中文文案（**改文案挂测试已发生三次，这是硬教训**）。 |
@@ -67,7 +67,7 @@
 | `tools/lib/static-server.mjs` | 门禁专用零依赖静态服务（离线模式用 `socket.destroy()` 真断网，不是返 503） |
 | `tools/lib/browser.mjs` | 无头 Chrome 启动/日志扫描/版本读取共享库（**必须异步 spawn**，见 §6） |
 | `tools/lib/cdp.mjs` | 零依赖 CDP 客户端（Node 22 自带全局 WebSocket）：起 Chrome → `/json/list` 直连 page target → 取 DOM/缓存条目/异常 |
-| `tools/test-gates.mjs` | **门禁故障注入自测**：对每道门禁故意注入故障并断言它必须红，同时配"无故障必须绿"的对照组；跑完自动 `git checkout --` 还原 |
+| `tools/test-gates.mjs` | **门禁故障注入自测（部分覆盖）**：当前对 check-modules / verify-browser / verify-offline / build-vendor 约 4 类注入故障，另测 deploy/release 行为；不覆盖全部 19 步，也未接入 gates/CI；跑完自动 `git checkout --` 还原 |
 | `tools/release.sh` | **发版唯一入口**：起点门禁 → bump → 终点门禁 → 写发布记录 → 打印提交/部署指引 |
 | `tools/deploy.sh` | **部署唯一入口**：脏工作区检查 → 门禁（失败即中止，绝不部署）→ 确认 HEAD 已推 github（Pages 自己构建）→ 线上 sw.js 字节核验 → 写部署报告。**默认只发 GitHub**，`--with-coze` 才发扣子 |
 | `tools/release-record.mjs` | 写 `releases/vNNN.json`：提交哈希/分支/远端、门禁逐步结果、部署单号与线上核验、版本号、备注 |
@@ -157,17 +157,17 @@
 **先解决 clone**：远端 pack 约 100MB、工作树约 130MB（`app/assets` 78M 塔罗牌图 + `content` 30M 古籍 + `tools` 17M）。实测 `--depth 1` 克隆后落盘 218MB（pack 99M + 工作树 119M）。`acceptance/` 已于 2026-11-11 停止追踪，但**历史里的 30M 还在**——所以 `git clone` 仍然要下 100MB，`--depth 1` 才是真正的解法。慢链路上直接完整 `git clone` 会跑几十分钟甚至卡死，**一律用浅克隆**：
 
 ```bash
-git clone --depth 1 https://github.com/lacang/qintianjian.git   # 只要最新树，约 160MB
+git clone --depth 1 https://github.com/lacang/PROJ-2026-002.git   # 只要最新树，约 160MB
 git fetch --unshallow                                          # 真需要完整历史时再补
 ```
 
 只改文档、不碰图片时用部分克隆（blob 按需拉）：
 
 ```bash
-git clone --filter=blob:none https://github.com/lacang/qintianjian.git
+git clone --filter=blob:none https://github.com/lacang/PROJ-2026-002.git
 ```
 
-1. 读 `AGENTS.md`（本文）→ 2. 读 `00_产品方向与路线图.md` → 3. 读 `CHANGELOG.md` 最近 5 版 → 4. 读记忆：`MEMORY.md` 核心状态锚点 + `recent_memory/index.json` 命中的条目 → 5. **跑 `bash tools/gates.sh` 确认基线绿**（不是"看一眼能不能打开"）→ 6. 跑一次 `node tools/test-gates.mjs` 确认门禁本身没坏（11/11）→ 7. 只改一个点，单独成版。
+1. 读 `AGENTS.md`（本文）→ 2. 读 `00_产品方向与路线图.md` → 3. 读 `CHANGELOG.md` 最近几版 → 4. 读记忆：`MEMORY.md` 核心状态锚点 + `recent_memory/index.json` 命中的条目 → 5. **跑 `bash tools/gates.sh` 确认基线绿**（不是"看一眼能不能打开"）→ 6. 注意 `node tools/test-gates.mjs` 只覆盖部分门禁（见 §5.0），不是全量自证 → 7. 只改一个点，单独成版。
 8. 动手前先复述一句需求与影响面，确认后再改（改错比改慢贵）。
 
 ## 5. 标准流程
@@ -177,7 +177,7 @@ git clone --filter=blob:none https://github.com/lacang/qintianjian.git
 **唯一路径**（禁止绕过，绕过就等于没有门禁）：
 
 ```
-改代码 → bash tools/gates.sh            # 20 步门禁，全绿才算改完（CI 只跑无浏览器子集）
+改代码 → bash tools/gates.sh            # 19 步门禁，全绿才算改完（CI 只跑无浏览器子集）
 发版   → bash tools/release.sh 122 123  # 起点门禁 → bump → 终点门禁 → 写 releases/v123.json
 提交   → git push
 部署   → bash tools/deploy.sh           # 门禁不过就绝不部署
@@ -193,23 +193,35 @@ git clone --filter=blob:none https://github.com/lacang/qintianjian.git
 
 > 也正因为如此：`git rm --cached` 只止住未来增长，历史里的 30M 不会消失（除非重写历史，代价是全部 SHA 变化，主人明确不做）。新 clone 想跳过它，靠的是 `--depth 1`。
 
-**门禁清单（`tools/gates.sh`，退出码 0=全绿 / 1=有红 / 2=参数错 / 3=环境不具备）**
+**门禁清单（`tools/gates.sh`，退出码 0=全绿 / 1=有红或环境不具备；步骤脚本自己返回的 3 当前会被折成 1）**
 
 | # | 门禁 | 拦住什么 |
 |---|---|---|
 | 1 | 静态 ESM 模块图 `check-modules.mjs` | 重复顶层声明、import 断链、具名导入不存在（v121 事故类型） |
-| 2 | vendor 产物同步 `build-vendor.mjs --check` | 改了 `liuyao-core/src` 忘了重建 `app/vendor/liuyao-core.js` |
-| 3 | 真实浏览器**逐页**巡检 `verify-browser.mjs` | 静态全绿但真机整站不启动、**某一页**初始化失败/运行时异常/资源缺失、二次进入空白、资源 404、版本号不自洽 |
-| 4 | SW 离线可用 `verify-offline.mjs` | 预缓存清单缺项、断网后打不开、离线页面其实靠 HTTP 缓存 |
-| 5–7 | 桩测 bundle 重建 + 塔罗冒烟 + v111 桩测 | 测旧产物、bundle 构建失败 |
-| 8 | 复现码 e2e（含 v1 兼容） | 复现码生成/导入/还原断裂、老码不兼容 |
-| 9–12 | 塔罗数据 / 视图 / v119 / v120 回归 | 数据契约、视图架构、历史修复回归 |
+| 2 | 经典板块纯函数自测 `test-classic.mjs` | 抽取确定性、关系展示权限、标签与关系结构约束 |
+| 3 | 遇见板块纯函数自测 `test-classic-feed.mjs` | 跨群队列、耗尽不回绕、旧收藏迁移 |
+| 4 | vendor 产物同步 `build-vendor.mjs --check` | 改了 `liuyao-core/src` 忘了重建 `app/vendor/liuyao-core.js` |
+| 5 | 六爻核心正式测试 `test-core.sh` | Vitest 全量（2026-12-19 基线 34 文件 / 631 用例） |
+| 6 | 真实浏览器**逐页**巡检 `verify-browser.mjs` | 静态全绿但整站/某一页不启动、运行时异常、资源缺失、二次进入空白、版本号不自洽 |
+| 7 | 经典板块交互 `test-classic-ui.mjs` | 真实点击下的抽取/反馈/关系/孤立节点入口 |
+| 8 | 遇见板块交互 `test-classic-feed-ui.mjs` | 真实指针左滑/右滑、回弹、刷新恢复、耗尽态 |
+| 9 | 强制刷新与版本号 `test-force-refresh-ui.mjs` | 清缓存不能清 localStorage、版本号真实性 |
+| 10 | 主题标签正式数据合规 `check-topics.mjs` | 32 项标签合规（源数据已入仓 `content/classics/_build/`，不再静默跳过） |
+| 11 | SW 离线可用 `verify-offline.mjs` | 预缓存清单缺项、断网后打不开、离线页面其实靠 HTTP 缓存 |
+| 12 | 桩测 bundle 重建 `_lnsrc/ln_stub_test/build.sh` | 测旧产物、bundle 构建失败 |
+| 13 | 塔罗冒烟 `tarot_smoke.mjs` | 塔罗数据/渲染/交互回归 |
+| 14 | v111 桩测 `v111_smoke.mjs` | 地址中心/真太阳时/择时/小六壬/三维兜底 |
+| 15 | 复现码 e2e `check_sharecode_v2.mjs` | QT2/v3 往返、配置块、校验、QT1 旧码兼容 |
+| 16 | 塔罗数据 `check_tarot_data.mjs` | RWS 78 张数据、倾向表、真图文件 |
+| 17 | 塔罗视图 `check_tarot_view.mjs` | v129 落座流程、v115 牌桌架构、亲手落牌到结果页 |
+| 18 | 塔罗 v120 回归 `check_tarot_v120.mjs` | 删除雷诺曼后无分类分流残留、pointer-events 不回归 |
+| 19 | AI 资料包快照 `aipack-snapshot-check.mjs` | 六份样例与当前生成器输出逐字节一致、K1-K5 事实断言 |
 
-`bash tools/gates.sh --quick` 只跑 1–3（发版 bump 前后用，约 30s——第 3 步逐页巡检要真开一次浏览器巡 10 页）；`--no-tests` 跑 1–4；`--expect-version NN` 额外断言版本号一致。
+`bash tools/gates.sh --quick` 跑 1–10（静态 + 纯函数 + vendor/核心 + 浏览器 + 交互 + 主题标签；不跑 SW 离线与后续桩测/塔罗/AI 包）；`--no-tests` 跑 1–11（到 SW 离线，跳过 12–19）；`--expect-version NN` 额外断言版本号一致。**2026-12-19 起 `v119` 的雷诺曼分类切换测试退役**（功能已在 v120 删除，其有效断言由 v120 覆盖）。
 
 `bash tools/deploy.sh --verify-only` 只做线上核验（不跑门禁、不部署、不要求工作区干净），用来单独确认两个站点的线上内容与本地是否一致——排查"线上到底是哪一版"时先用它，不要为了核验而重新部署。
 
-**门禁本身也要被测**：`node tools/test-gates.mjs` 会对每道门禁**故意注入故障**并断言它必须红（11 个注入用例 A–K，含一条"无故障必须绿"的对照组）。任何一次"门禁全绿"的结论，都要以这个自测为前提——**没红过的门禁等于没有门禁**。
+**门禁本身也要被测**：`node tools/test-gates.mjs` 目前只对 `check-modules` / `verify-browser` / `verify-offline` / `build-vendor` 约 4 类门禁故意注入故障并断言它必须红（11 个注入用例 A–K，含一条"无故障必须绿"的对照组），另测 deploy/release 行为；**不覆盖全部 19 步，也未接入 gates/CI**（2026-12-19 审计 A4-08 已登记）。任何一次"门禁全绿"的结论仍应尽量以自测为前提，但不能把 11/11 当作所有门禁都已被自证的证据——**没红过的门禁等于没有门禁**。
 
 **测试分层与执行时机**（每层只负责它能负责的风险，不要指望一层兜住所有问题）：
 
@@ -246,12 +258,12 @@ node tools/acceptance-classic.mjs --out acceptance/v123-<时间>   # 发版后�
 
 `tools/release.sh` 里的 `tools/bump-version.sh` 内含三闸门：写回读回断言 / 旧版本号残留 / import 闭包 ⊆ SW ASSETS，+卫生闸+ESM 语法自检，任一失败 `exit 1` 不得发版。**语法自检必须走 `.mjs` 副本**：`node --check x.js` 会按 CommonJS 解析、放过 ESM 的重复顶层声明——v121 就因两处 `xxxCode` 重复声明静默过闸，真机整个模块图崩、应用完全不启动。
 
-**部署与线上核验（2026-11-10 起单路）**：推 main 到 github 触发 GitHub Pages Actions（见 5.4/5.5），`deploy.sh` 默认只走这条路。扣子 `coze-dev deploy` 已停用，仅在传 `--with-coze` 时才作为历史备用 CDN 使用。`tools/deploy.sh` 的核验方式是**普通 GET（不带 cache-buster、不带 no-cache 头）+ 最多 6 次重试 + sha256 内容比对**：比对远端 `sw.js` 与本地 `app/sw.js` 的**字节**（版本号对但内容旧也算失败），再核 `index.html` 的 `?v=`；任一站点 mismatch 直接硬失败，两站都读不到也硬失败（"本次没有任何线上证据"），只有单站读不到才降级为 ⚠️ + 人工确认。最后**双远端 git 同步哈希对齐** → 记忆归档 → 汇报（结论先行 + 真机待验收项）。
+**部署与线上核验（2026-11-10 起单路）**：推 main 到 github 触发 GitHub Pages Actions（见 5.4/5.5），`deploy.sh` 默认只走这条路。扣子 `coze-dev deploy` 已停用，仅在传 `--with-coze` 时才作为历史备用 CDN 使用。`tools/deploy.sh` 的核验方式是**普通 GET（不带 cache-buster、不带 no-cache 头）+ 最多 6 次重试 + sha256 内容比对**：比对远端 `sw.js` 与本地 `app/sw.js` 的**字节**（版本号对但内容旧也算失败），再核 `index.html` 的 `?v=`；任一站点 mismatch 直接硬失败，两站都读不到也硬失败（"本次没有任何线上证据"），只有单站读不到才降级为 ⚠️ + 人工确认。最后核验 **origin/main 与 HEAD 哈希对齐** → 记忆归档 → 汇报（结论先行 + 真机待验收项）。
 
 **每次发版必须留下 `releases/vNNN.json`**：提交哈希、门禁逐步结果、部署单号、线上核验、版本号。出问题先看这个文件，不要靠"某个 AI 还记得"。
 
 ### 5.4 Git 远端（2026-11-10 去扣子化后：GitHub 为唯一主远端）
-- `origin` = `https://github.com/lacang/qintianjian.git`（**公开 public**，用 gh CLI 凭据推送）——**唯一权威远端，Pages 从它构建**，`main` 的 upstream 指它，所以直接 `git push` 即可。
+- `origin` = `https://github.com/lacang/PROJ-2026-002.git`（**公开 public**，用 gh CLI 凭据推送）——**唯一权威远端，Pages 从它构建**，`main` 的 upstream 指它，所以直接 `git push` 即可。旧名 `qintianjian` 只作历史，clone 会被 GitHub 重定向，但 Pages 地址不会重定向。
 - `coze` = 平台云 Git（`code.coze.cn/...`）——扣子平台的遗留远端（2026-11-10 从 `origin` 改名而来），**已停用，不再推送**；保留只为历史追溯，主人停用扣子后它随时会失效，不要依赖，也不要 `git push coze`。
 - 每次发版提交后执行：`git push`（upstream 已指向 origin/main = GitHub），推完 `git rev-parse HEAD` 与 `git rev-parse origin/main` 哈希对齐核验。
 - 只 `git add` 本次实际改动的路径，禁止 `git add .` / `git add -A` / `force push`。
@@ -260,13 +272,13 @@ node tools/acceptance-classic.mjs --out acceptance/v123-<时间>   # 发版后�
 ### 5.5 GitHub Pages 部署（2026-10-25 起，主用对外地址）
 - **背景**：`page.coze.site` 是 Coze 共享域名，被微信整体封禁（申诉无果，连坐与本项目内容无关）。GitHub Pages 走 `github.io` 域名，微信可直接打开，作为**唯一对外地址**。
 - **2026-11-10 去扣子化**：主人即将停用扣子账号，coze.site 这条线彻底下线，`deploy.sh` 默认不再发扣子。**本项目此后只依赖 GitHub（仓库 + Pages + Actions），任何步骤都不得再引入扣子平台能力。**
-- 线上地址：**https://lacang.github.io/qintianjian/**
-- 机制：`.github/workflows/deploy-pages.yml` 在 main 分支 `app/**` 变更时，把 **`app/` 目录发布到 Pages 根路径**（Pages 设置 build_type=workflow）。推 main 到 github 即自动部署；查看 `gh run list --repo lacang/qintianjian`，失败用 `gh run view <id> --log-failed`。
-- PWA 全部用相对路径（`./sw.js`、ASSETS `./`、manifest `start_url/scope=./`），适配 `/qintianjian/` 子路径，**禁止改成根绝对路径**。
+- 线上地址：**https://lacang.github.io/PROJ-2026-002/**
+- 机制：`.github/workflows/deploy-pages.yml` 在 main 分支 `app/**` 变更时，把 **`app/` 目录发布到 Pages 根路径**（Pages 设置 build_type=workflow）。推 main 到 github 即自动部署；查看 `gh run list --repo lacang/PROJ-2026-002`，失败用 `gh run view <id> --log-failed`。
+- PWA 全部用相对路径（`./sw.js`、ASSETS `./`、manifest `start_url/scope=./`），适配 `/PROJ-2026-002/` 子路径，**禁止改成根绝对路径**。
 - 免费账户 GitHub Pages 仅支持 public 仓库（账号 lacang，free）。
 
 ### 5.3 桩测
-`_lnsrc/ln_stub_test/`：塔罗 `node tarot_smoke.mjs`；**v111 起新增 `node v111_smoke.mjs`**（地址中心/真太阳时/择时/小六壬/三维兜底）。另有 `v91_src/check_sharecode_v2.mjs`（复现码 99 断言）、`v91_src/check_tarot_data.mjs`、`v91_src/check_tarot_view.mjs`、`v91_src/check_tarot_v119.mjs`、`v91_src/check_tarot_v120.mjs`。**先跑 `bash _lnsrc/ln_stub_test/build.sh` 重建两个 bundle（tarot / v111）**（拷 /tmp 剥 `?v=` 再 esbuild），脚本内自愈 esbuild 可执行位并直接用 `liuyao-core/node_modules/@esbuild/linux-x64/bin/esbuild`（`app/` 下无 esbuild；`node_modules/.bin/esbuild` 那个 shim 是裸相对路径，从仓库根调用会 `No such file or directory`），无 jsdom（用 localStorage/document 桩 + `globalThis.window`）。
+`_lnsrc/ln_stub_test/`：塔罗 `node tarot_smoke.mjs`；**v111 起新增 `node v111_smoke.mjs`**（地址中心/真太阳时/择时/小六壬/三维兜底）。另有 `v91_src/check_sharecode_v2.mjs`（QT2 复现码当前断言；2026-12-19 已从 v2 时代更新）、`v91_src/check_tarot_data.mjs`、`v91_src/check_tarot_view.mjs`、`v91_src/check_tarot_v120.mjs`（`check_tarot_v119.mjs` 已退役，不在门禁）。**先跑 `bash _lnsrc/ln_stub_test/build.sh` 重建两个 bundle（tarot / v111）**（拷 /tmp 剥 `?v=` 再 esbuild），脚本内自愈 esbuild 可执行位并直接用 `liuyao-core/node_modules/@esbuild/linux-x64/bin/esbuild`（`app/` 下无 esbuild；`node_modules/.bin/esbuild` 那个 shim 是裸相对路径，从仓库根调用会 `No such file or directory`），无 jsdom（用 localStorage/document 桩 + `globalThis.window`）。
 **`.gitignore` 与桩测资产的关系（2026-10-26 核实）**：`_lnsrc/ln_stub_test/*.mjs` 默认被忽略，但 `.gitignore` 用 `!` 白名单**已经放行了手写测试**——`tarot_smoke.mjs`、`v111_smoke.mjs`、`v111_entry.js`、`build.sh` 都在版本库里（`git ls-files _lnsrc/ln_stub_test/` 可验证）。真正被忽略的是 esbuild **产物** `tarot_bundle.mjs` / `v111_bundle.mjs`（1.9MB + 2.8MB）——它们由 `app/js/**` 打包生成，每次改 app 都会变，进版本库只会制造无意义 diff。**换设备后 bundle 不存在是正常的，先跑 `bash _lnsrc/ln_stub_test/build.sh` 重建**，不需要为它改 `.gitignore`。v120 删小雷诺曼后 `ln_bundle.mjs` / `run.mjs` 已废弃（保留未删，同样被忽略）。
 **假绿警告**：不重建 bundle 就跑冒烟，测的是旧产物——v121 就踩过（build.sh 因引用已删文件而静默失败，冒烟仍报"77 通过"）。**改完 `app/js/**` 先 `bash build.sh` 看有没有报错，再跑冒烟。**
 **桩测依赖必须由模块自己的 import 清单推导，禁止硬编码文件名**：v92 版 `check_tarot_view.mjs` 只拷了 `tarotval_rws.js`，v99 引入 `tarotdeck-sb.js` / `tarotdeck-hist.js` 后这套断言就再也测不到真实视图（先报 `ERR_MODULE_NOT_FOUND`，更早的时候是断言过时静默失效）。v122 已改为按 `tarotview.js` 的 import 清单自动拷依赖，并按 v109+ 牌桌架构重写断言（`tarotSetTableForTest` / `tarotLandForTest` 驱动落牌 → 开牌解局 → 结果页）。
@@ -286,7 +298,7 @@ node tools/acceptance-classic.mjs --out acceptance/v123-<时间>   # 发版后�
 - **`--timeout=N` 本机 Chrome 不识别**（elapsed 仍 1s）；`--virtual-time-budget=N` 才有效。CDP 方案下都不需要。
 - **503 不能模拟断网**：`sw.js` 的 `networkFirst` 只在 `fetch` **reject** 时才回退缓存，返回 503 会被当正常响应透传。离线模拟必须 `req.socket.destroy()`（`tools/lib/static-server.mjs` 已如此实现）。
 - **离线测试最容易出假证据**：停掉服务器后页面照样能打开，很可能只是**浏览器 HTTP 磁盘缓存**的功劳，不是 SW。必须加 `--disk-cache-size=1` 压掉 HTTP 缓存 + 用 CDP 断言 `navigator.serviceWorker.controller` 非空、缓存条目覆盖 ASSETS 全集。早期用 `--dump-dom` 两次跑出来的"离线通过"就是这类假证据。
-- **SW 预缓存是 all-or-nothing**：`caches.addAll(ASSETS)` 有一个 404 就整批失败（SW 直接不激活）。所以"缓存条目 ⊇ ASSETS 全集"这条断言同时验证了清单里每个文件都真实存在。
+- **SW 预缓存容错与完整性**：当前 install 是逐条 `cache.add(u).catch(...)`（一个 404 不会让整批安装失败，失败项会 `console.warn`），不是 `addAll` 的 all-or-nothing。因此 `verify-offline.mjs` 仍逐项断言「缓存条目 ⊇ ASSETS 全集」，靠门禁保证清单里每个文件真实存在；不要把 `addAll` 时代的旧结论当成当前行为。
 - **CDP 断言要等渲染稳定**：`main.js` 监听 SW `controllerchange` 后会 `location.reload()`，一次导航实际加载两次，中途读 DOM 会读到"HTML 已解析、脚本没跑"的半成品（关键区块全空）。要等到关键区块有内容再取 DOM。
 - **桩测里 `innerHTML =` 要模拟真实 DOM 替换**：真实 DOM 换子树时旧节点上的委托会一起消失，桩里如果让 `#tr-table` 长驻，`bindTable` 的点击委托会不断累积、同一个按钮被处理多次（第二次就 `state.tableSlots` 为 null 崩）。桩的 `innerHTML` setter 里要把 `#tr-table` 重建。
 - **coze.site CDN 对带 cache-buster / `no-cache` 的请求会挂起**：实测请求 `sw.js` 时带 `?qt=<随机数>` 或带 `Cache-Control: no-cache` / `Pragma: no-cache` 头，约一半概率挂 **22.6s**（curl `http=000`）；普通 GET（无 query、无 no-cache 头）3/3 都是 0.1–0.2s 且内容正确。所以线上核验**不要**加 cache-buster、不要加 no-cache 头，否则会得到假失败（HTTP 缓存这一层由 sha256 内容比对兜住）。
@@ -296,6 +308,6 @@ node tools/acceptance-classic.mjs --out acceptance/v123-<时间>   # 发版后�
 
 ## 7. 边界
 
-- 生产发版需主人明确指令；线上唯一地址 https://lacang.github.io/qintianjian/（GitHub Pages）。
+- 生产发版需主人明确指令；线上唯一地址 https://lacang.github.io/PROJ-2026-002/（GitHub Pages）。
 - `app/.coze` 里的 `project_id`/`app_id` 为扣子遗留，**已不再使用**；文件保留不动，但不要据此部署。
 - 主人单人自用；涉及"删文件/改线上配置/对外发布"等不可逆动作，先确认。

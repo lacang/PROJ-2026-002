@@ -29,7 +29,7 @@ cd "$ROOT"
 
 APP_NAME="钦天监"
 COZE_URL="https://8xjmbcxsf9.page.coze.site"
-GH_URL="https://lacang.github.io/qintianjian/"
+GH_URL="https://lacang.github.io/PROJ-2026-002/"
 NO_GATES=0
 NO_REMOTE=0
 VERIFY_ONLY=0

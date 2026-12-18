@@ -38906,46 +38906,45 @@ function listJieqiInRange(from, days) {
   if (!Number.isInteger(days) || days < 1 || days > 366) {
     throw new InvalidNumberError(`\u8282\u6C14\u533A\u95F4\u7684\u5929\u6570\u5FC5\u987B\u662F 1\u2013366 \u7684\u6574\u6570\uFF0C\u6536\u5230 ${showValue(days)}`);
   }
-  const fromDate = new Date(from.year, from.month - 1, from.day);
-  const toDate = new Date(fromDate.getTime() + days * 864e5);
+  const DAY_MS = 864e5;
+  const fromMs = utcMsOf(from.year, from.month, from.day);
+  const toMs = fromMs + days * DAY_MS;
   const items = [];
-  const anchor = new Date(fromDate.getTime() - 15 * 864e5);
+  const ymdOf = (ms) => {
+    const d = new Date(ms);
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  };
+  let curMs = fromMs - 15 * DAY_MS;
+  let cur = ymdOf(curMs);
   const seen = /* @__PURE__ */ new Set();
-  let curYear = anchor.getFullYear();
-  let curMonth = anchor.getMonth() + 1;
-  let curDay = anchor.getDate();
   for (let i = 0; i < 30; i++) {
-    const lunar = import_lunar_javascript.Solar.fromYmdHms(curYear, curMonth, curDay, 12, 0, 0).getLunar();
+    const lunar = import_lunar_javascript.Solar.fromYmdHms(cur.year, cur.month, cur.day, 12, 0, 0).getLunar();
     const nextJq = lunar.getNextJieQi();
     if (!nextJq) break;
     const name = nextJq.getName();
     const solarObj = nextJq.getSolar();
     const dateStr = solarObj.toYmd();
     if (seen.has(dateStr + name)) {
-      const d2 = new Date(curYear, curMonth - 1, curDay + 1);
-      curYear = d2.getFullYear();
-      curMonth = d2.getMonth() + 1;
-      curDay = d2.getDate();
+      curMs = utcMsOf(cur.year, cur.month, cur.day) + DAY_MS;
+      cur = ymdOf(curMs);
       continue;
     }
     seen.add(dateStr + name);
     const parts = dateStr.includes("-") ? dateStr.split("-") : [dateStr.slice(0, 4), dateStr.slice(4, 6), dateStr.slice(6, 8)];
     const [y, m, d] = parts.map(Number);
-    const dt = new Date(y, m - 1, d);
-    if (dt > toDate) break;
-    if (dt >= fromDate) {
+    const dtMs = utcMsOf(y, m, d);
+    if (dtMs > toMs) break;
+    if (dtMs >= fromMs) {
       items.push({
         name,
         kind: nextJq.isJie() ? "jie" : "qi",
-        solarDate: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+        solarDate: `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
         jd: 0,
         isToday: y === from.year && m === from.month && d === from.day
       });
     }
-    const nd = new Date(y, m - 1, d + 1);
-    curYear = nd.getFullYear();
-    curMonth = nd.getMonth() + 1;
-    curDay = nd.getDate();
+    curMs = dtMs + DAY_MS;
+    cur = ymdOf(curMs);
   }
   return items;
 }
@@ -38955,7 +38954,7 @@ var ZHI = ["\u5B50", "\u4E11", "\u5BC5", "\u536F", "\u8FB0", "\u5DF3", "\u5348",
 function resolvePaipanTime(input) {
   const eff = civilForPaipan(input, { yearRange: "calendar", label: "\u6392\u76D8\u65F6\u95F4" });
   const civil = eff.civil;
-  const sz = solarToSiZhu(civil, { applyChinaDst: false });
+  const sz = solarToSiZhu(civil, { applyChinaDst: false, jieqiBasis: eff.switchCivil });
   let dayAdvanced = false;
   if (civil.hour >= 23) {
     try {
@@ -40664,7 +40663,7 @@ function paiBazi(input) {
   const yearGan = yearGZ.charAt(0);
   const yearYang = GAN_YIN_YANG[yearGan] === "\u9633";
   const forward = gender === "\u7537" ? yearYang : !yearYang;
-  const yun = ec.getYun(genderCode);
+  const yun = ecJq.getYun(genderCode);
   const raw = yun.getDaYun(21);
   const list = [];
   for (let i = 1; i < raw.length; i++) {
@@ -41645,14 +41644,15 @@ function wangShuaiEvidence(bz) {
   const ratio = mine / total;
   const deshiText = `\u6BD4\u52AB+\u5370\u661F\uFF08${me}+${shengWoWx}\uFF09\u5171 ${mine}/${total}\uFF0C\u5360 ${Math.round(ratio * 100)}%${ratio >= 0.5 ? "\uFF08\u5F97\u52BF\uFF09" : ratio <= 0.25 ? "\uFF08\u5931\u52BF\uFF09" : "\uFF08\u52BF\u5747\uFF09"}`;
   items.push({ label: ratio >= 0.5 ? "\u5F97\u52BF" : ratio <= 0.25 ? "\u5931\u52BF" : "\u52BF\u5747", text: deshiText, src: "\u300A\u6E0A\u6D77\u5B50\u5E73\xB7\u8BBA\u65E5\u4E3B\u5F3A\u5F31\u300B\uFF08\u53C2\u8003\u9879\uFF0C\u4E0D\u53C2\u4E0E\u5B9A\u5F3A\u5F31\uFF09", good: ratio >= 0.5 ? true : ratio <= 0.25 ? false : null });
-  const score = delingScore + (dediHit ? 1 : 0);
-  const conclusion = score > 0 ? "\u504F\u65FA" : "\u504F\u5F31";
+  const score = delingScore + dediScore;
+  const conclusion = score > 0 ? "\u504F\u65FA" : score < 0 ? "\u504F\u5F31" : "\u4E2D\u548C";
   const legacySheng = SHENG2[mWx] === me ? 2 : SHENG2[me] === mWx ? -1 : null;
   const legacyDeling = mWx === me ? 2 : legacySheng !== null ? legacySheng : KE2[mWx] === me ? -2 : KE2[me] === mWx ? -1 : 0;
   const legacyDayGood = dWx === me || SHENG2[dWx] === me;
-  const legacyScore = legacyDeling + (legacyDayGood ? 1 : 0);
-  const legacyConclusion = legacyScore > 0 ? "\u504F\u65FA" : "\u504F\u5F31";
-  const conclusionText = conclusion === "\u504F\u65FA" ? `\u65E5\u4E3B${me}\u504F\u65FA\u2014\u2014\u559C\u8D22\uFF08\u6211\u514B\uFF09\u3001\u5B98\u6740\uFF08\u514B\u6211\uFF09\u3001\u98DF\u4F24\uFF08\u6211\u751F\uFF09\u6765\u514B\u6CC4\uFF0C\u5FCC\u518D\u6DFB\u5370\u6BD4\u3002` : `\u65E5\u4E3B${me}\u504F\u5F31\u2014\u2014\u559C\u5370\uFF08\u751F\u6211\uFF09\u3001\u6BD4\u52AB\uFF08\u540C\u6211\uFF09\u6765\u751F\u6276\uFF0C\u5FCC\u8D22\u5B98\u98DF\u4F24\u518D\u8017\u3002`;
+  const legacyDayBad = KE2[dWx] === me || KE2[me] === dWx;
+  const legacyScore = legacyDeling + (legacyDayGood ? 1 : legacyDayBad ? -1 : 0);
+  const legacyConclusion = legacyScore > 0 ? "\u504F\u65FA" : legacyScore < 0 ? "\u504F\u5F31" : "\u4E2D\u548C";
+  const conclusionText = conclusion === "\u504F\u65FA" ? `\u65E5\u4E3B${me}\u504F\u65FA\u2014\u2014\u559C\u8D22\uFF08\u6211\u514B\uFF09\u3001\u5B98\u6740\uFF08\u514B\u6211\uFF09\u3001\u98DF\u4F24\uFF08\u6211\u751F\uFF09\u6765\u514B\u6CC4\uFF0C\u5FCC\u518D\u6DFB\u5370\u6BD4\u3002` : conclusion === "\u504F\u5F31" ? `\u65E5\u4E3B${me}\u504F\u5F31\u2014\u2014\u559C\u5370\uFF08\u751F\u6211\uFF09\u3001\u6BD4\u52AB\uFF08\u540C\u6211\uFF09\u6765\u751F\u6276\uFF0C\u5FCC\u8D22\u5B98\u98DF\u4F24\u518D\u8017\u3002` : `\u65E5\u4E3B${me}\u4E2D\u548C\u2014\u2014\u8D22\u5B98\u98DF\u4F24\u4E0E\u5370\u6BD4\u76F8\u62B5\uFF0C\u53D6\u7528\u4E0D\u53EF\u53EA\u51ED\u8EAB\u5F3A\u8EAB\u5F31\uFF0C\u9700\u7ED3\u5408\u6708\u4EE4\u8C03\u5019\u4E0E\u5927\u8FD0\u3002`;
   return {
     monthState,
     deling,
@@ -41666,7 +41666,7 @@ function wangShuaiEvidence(bz) {
     conclusionText,
     consistent: conclusion === legacyConclusion,
     legacyConclusion,
-    note: "\u5B9A\u5F3A\u5F31\uFF1A\u5F97\u4EE4\uFF08\u540C\u6C14/\u751F\u6211 +2\uFF0C\u6211\u751F/\u6211\u514B -1\uFF0C\u514B\u6211 -2\uFF09\uFF0B \u65E5\u652F\u751F\u6276 +1\uFF0C\u5408\u8BA1 >0 \u5224\u504F\u65FA\uFF0C\u4E0E app/js/verdicts.js judgeBazi \u540C\u578B\u516C\u5F0F\uFF1B\u65E5\u652F\u514B\u8017\u4E0D\u51CF\u5206\uFF0C\u53EA\u4F5C\u4F9D\u636E\u5217\u51FA\u3002"
+    note: "\u5B9A\u5F3A\u5F31\uFF1A\u5F97\u4EE4\uFF08\u540C\u6C14/\u751F\u6211 +2\uFF0C\u6211\u751F/\u6211\u514B -1\uFF0C\u514B\u6211 -2\uFF09\uFF0B \u65E5\u652F\uFF08\u540C\u6C14/\u751F\u6211 +1\uFF0C\u514B\u6211/\u6211\u514B -1\uFF0C\u5176\u4ED6 0\uFF09\uFF0C\u5408\u8BA1 >0 \u504F\u65FA\u3001<0 \u504F\u5F31\u3001=0 \u4E2D\u548C\uFF0C\u4E0E app/js/verdicts.js judgeBazi \u540C\u53E3\u5F84\u3002"
   };
 }
 function baziExtra(bz) {
@@ -45643,62 +45643,109 @@ function engine3() {
   if (!_engine3) _engine3 = new Engine(embeddedData);
   return _engine3;
 }
-function natalJdUt(i) {
-  const d = new Date(utcMsOf(i.year, i.month, i.day, i.hour, i.minute ?? 0, i.second ?? 0) - i.utcOffsetHours * 36e5);
-  return julianDay(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
-}
 var ZH = (id) => Object.prototype.hasOwnProperty.call(PLANET_ZH, id) ? PLANET_ZH[id] : id;
 function normalizeTiming(input) {
-  let birth;
-  let at;
+  const vInput = input;
+  const checkOffset = (off) => {
+    if (typeof off !== "number" || !Number.isFinite(off) || Math.abs(off) > 14) {
+      throw new OutOfRangeError(`\u65F6\u533A\u504F\u79FB utcOffsetHours \u5FC5\u987B\u662F -14 \u81F3 +14 \u7684\u6570\u503C\uFF0C\u6536\u5230 ${showValue(off)}`);
+    }
+  };
   if ("birth" in input && input.birth) {
-    birth = input.birth;
-    at = input.at;
-  } else {
-    const f = input;
-    birth = {
-      year: f.year,
-      month: f.month,
-      day: f.day,
-      hour: f.hour,
-      minute: f.minute,
-      second: f.second,
-      lat: f.lat ?? f.latitude,
-      lonEast: f.lonEast ?? f.longitude,
-      utcOffsetHours: f.utcOffsetHours ?? 8
+    const birth = input.birth;
+    const at = input.at;
+    const v2 = validateDateTime(birth, {
+      yearRange: "ephemeris",
+      label: "\u51FA\u751F\u65F6\u95F4"
+    });
+    const geo2 = validateGeo(birth.lat, birth.lonEast, { required: true, label: "\u51FA\u751F\u5730" });
+    checkOffset(birth.utcOffsetHours);
+    if (at !== void 0 && (!(at instanceof Date) || !Number.isFinite(at.getTime()))) {
+      throw new InvalidDateError("\u76EE\u6807\u65F6\u523B at \u4E0D\u662F\u6709\u6548 Date");
+    }
+    const time2 = resolveTime({
+      year: v2.year,
+      month: v2.month,
+      day: v2.day,
+      hour: v2.hour,
+      minute: v2.minute,
+      second: v2.second,
+      lat: geo2.lat,
+      lonEast: geo2.lon,
+      utcOffsetHours: birth.utcOffsetHours
+    });
+    return {
+      birth: {
+        ...birth,
+        year: v2.year,
+        month: v2.month,
+        day: v2.day,
+        hour: v2.hour,
+        minute: v2.minute,
+        second: v2.second,
+        lat: geo2.lat,
+        lonEast: geo2.lon,
+        utcOffsetHours: time2.utcOffsetHours
+      },
+      at,
+      time: time2,
+      warnings: mergeWarnings(v2.warnings, time2.warnings)
     };
   }
-  const v = validateDateTime(birth, {
-    yearRange: "ephemeris",
-    label: "\u51FA\u751F\u65F6\u95F4"
+  const f = input;
+  const v = validateDateTime(vInput, { yearRange: "ephemeris", label: "\u51FA\u751F\u65F6\u95F4" });
+  const hasCity = !!(f.city ?? f.place);
+  const geo = validateGeo(f.lat ?? f.latitude, f.lonEast ?? f.longitude, {
+    required: !hasCity,
+    label: "\u51FA\u751F\u5730"
   });
-  const geo = validateGeo(birth.lat, birth.lonEast, { required: true, label: "\u51FA\u751F\u5730" });
-  const off = birth.utcOffsetHours;
-  if (typeof off !== "number" || !Number.isFinite(off) || Math.abs(off) > 14) {
-    throw new OutOfRangeError(`\u65F6\u533A\u504F\u79FB utcOffsetHours \u5FC5\u987B\u662F -14 \u81F3 +14 \u7684\u6570\u503C\uFF0C\u6536\u5230 ${showValue(off)}`);
-  }
-  if (at !== void 0 && (!(at instanceof Date) || !Number.isFinite(at.getTime()))) {
+  if (f.utcOffsetHours !== void 0) checkOffset(f.utcOffsetHours);
+  if (f.at !== void 0 && (!(f.at instanceof Date) || !Number.isFinite(f.at.getTime()))) {
     throw new InvalidDateError("\u76EE\u6807\u65F6\u523B at \u4E0D\u662F\u6709\u6548 Date");
+  }
+  const time = resolveTime({
+    year: v.year,
+    month: v.month,
+    day: v.day,
+    hour: v.hour,
+    minute: v.minute,
+    second: v.second,
+    city: f.city,
+    place: f.place,
+    lat: f.lat ?? f.latitude,
+    lonEast: f.lonEast ?? f.longitude,
+    utcOffsetHours: f.utcOffsetHours,
+    trueSolarTime: f.trueSolarTime,
+    tzPolicy: f.tzPolicy,
+    preferCoordinates: f.preferCoordinates
+  });
+  const lat = geo ? geo.lat : time.latitude;
+  const lon = geo ? geo.lon : time.longitude;
+  if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    throw new Error("\u53E4\u5178\u63A8\u8FD0\u7F3A\u5C11\u6709\u6548\u7684\u51FA\u751F\u5730\u7EAC\u5EA6/\u7ECF\u5EA6\uFF08lat/latitude\u3001lonEast/longitude\uFF09");
   }
   return {
     birth: {
-      ...birth,
       year: v.year,
       month: v.month,
       day: v.day,
       hour: v.hour,
       minute: v.minute,
       second: v.second,
-      lat: geo.lat,
-      lonEast: geo.lon
+      lat,
+      lonEast: lon,
+      utcOffsetHours: time.utcOffsetHours
     },
-    at
+    at: f.at,
+    time,
+    warnings: mergeWarnings(v.warnings, time.warnings)
   };
 }
 function guDianTuiYun(rawInput) {
   const input = normalizeTiming(rawInput);
   const eng = engine3();
-  const natal = natalJdUt(input.birth);
+  const ut = input.time.utc;
+  const natal = julianDay(ut.year, ut.month, ut.day, ut.hour, ut.minute, ut.second);
   const at = input.at ?? /* @__PURE__ */ new Date();
   const atJd = julianDay(
     at.getUTCFullYear(),
@@ -45709,15 +45756,13 @@ function guDianTuiYun(rawInput) {
     at.getUTCSeconds()
   );
   const bd = input.birth;
-  const nd = new Date(Date.UTC(bd.year, bd.month - 1, bd.day, bd.hour, bd.minute ?? 0, bd.second ?? 0));
-  nd.setUTCMinutes(nd.getUTCMinutes() - bd.utcOffsetHours * 60);
   const natalChart = eng.chart(
-    nd.getUTCFullYear(),
-    nd.getUTCMonth() + 1,
-    nd.getUTCDate(),
-    nd.getUTCHours(),
-    nd.getUTCMinutes(),
-    nd.getUTCSeconds(),
+    ut.year,
+    ut.month,
+    ut.day,
+    ut.hour,
+    ut.minute,
+    ut.second,
     bd.lat,
     bd.lonEast,
     "whole_sign"
@@ -45748,7 +45793,10 @@ function guDianTuiYun(rawInput) {
       majorName: ZH(f.major ?? ""),
       sub: f.sub ?? "",
       subName: ZH(f.sub ?? "")
-    }
+    },
+    time: input.time,
+    utcOffsetHours: input.time.utcOffsetHours,
+    warnings: input.warnings
   };
 }
 function listFirdariaPeriods(day, birthYear) {
@@ -47346,12 +47394,23 @@ function yunScopeOf(palaces, index, stem, branch) {
   };
 }
 function ziweiYunXian(input, target) {
+  const tv = validateDateTime(
+    {
+      year: target.year,
+      month: target.month,
+      day: target.day ?? 15,
+      hour: target.hour ?? 12,
+      minute: 0,
+      second: 0
+    },
+    { yearRange: "ziwei", label: "\u8FD0\u9650\u67E5\u8BE2\u65F6\u95F4" }
+  );
   const { chart, astrolabe: a } = buildZiwei(input);
-  const ty = target.year;
-  const tm = target.month;
-  const td = target.day ?? 15;
+  const ty = tv.year;
+  const tm = tv.month;
+  const td = tv.day;
   const solarStr = `${ty}-${tm}-${td}`;
-  const h = a.horoscope(solarStr, hourToTimeIndex(target.hour ?? 12));
+  const h = a.horoscope(solarStr, hourToTimeIndex(tv.hour));
   const decadalPalace = chart.palaces.find((p) => p.index === h.decadal.index);
   const decadal = {
     ...yunScopeOf(chart.palaces, h.decadal.index, h.decadal.heavenlyStem, h.decadal.earthlyBranch),

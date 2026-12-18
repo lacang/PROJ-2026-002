@@ -1,11 +1,11 @@
 // 起卦：摇铜钱 / 天机（梅花易数时间起卦）/ 手录。完成后产出 yaoValues 交 main 排盘。
-import { $, $$, cfg, saveCfg, toast, parseLocalDateTime, toLocalInputValue, panTimeArgs } from './state.js?v=136';
-import { castCoins, castByTime, castManual, resolvePaipanTime } from '../vendor/liuyao-core.js?v=136';
-import { toTrueSolar, trueSolarOffsetMin } from './solartime.js?v=136';
-import { ziMode } from './zischool.js?v=136';
-import { timeBasis } from './timebasis.js?v=136';
-import { getPlace, isPlaceSet, refreshLocatedPlace } from './geo.js?v=136';
-import { openPlacePicker } from './placeui.js?v=136';
+import { $, $$, cfg, saveCfg, toast, parseLocalDateTime, toLocalInputValue, panTimeArgs } from './state.js?v=137';
+import { castCoins, castByTime, castManual, resolvePaipanTime } from '../vendor/liuyao-core.js?v=137';
+import { trueSolarOffsetMin } from './solartime.js?v=137';
+import { ziMode } from './zischool.js?v=137';
+import { timeBasis } from './timebasis.js?v=137';
+import { getPlace, isPlaceSet, refreshLocatedPlace } from './geo.js?v=137';
+import { openPlacePicker } from './placeui.js?v=137';
 
 let coinTosses = []; // 6 轮
 let manualYaos = defaultManual();
@@ -40,7 +40,7 @@ export function initCast(onCast) {
   $('#btn-toss').addEventListener('click', async () => {
     if (coinTosses.length >= 6) {
       // 已摇完 6 轮，主动成卦
-      if (cfg.apparentSolarTime) await refreshLocatedPlace();
+      if (cfg.trueSolarTime !== false) await refreshLocatedPlace();
       onCast(castCoins(coinTosses), 'coins');
     } else {
       doToss(onCast);
@@ -78,7 +78,7 @@ export function initCast(onCast) {
       d = new Date();
       if (tjInput) { tjInput.value = toLocalInputValue(d); syncTianjiTime(); }
     }
-    await applyTstAt(d); // 只为「起卦当时取一次定位」；折算一律交内核，别把折过的钟面再喂回去
+    await applyTstAt(); // 只为「起卦当时取一次定位」；折算一律交内核，别把折过的钟面再喂回去
     // 时间口径（audit4 · fix_r4）：与八字/大六壬/奇门/梅花同一条入口 panTimeArgs → civilForPaipan，
     // 真太阳时、历史时区、夏令时、23 点换日全由内核做一次；起卦与随之排出的四柱因此必然同源。
     const r = castByTime(d.getTime(), panTimeArgs(d));
@@ -120,17 +120,20 @@ export function initCast(onCast) {
 
   // 真太阳时开关（起卦时刻按均时差+经度差校正；出生八字/星盘仍按钟面时刻）
   // v111：开真太阳时必须先有观测地（定位或手选城市），不再默认沈阳
+  // 开关的唯一口径是 cfg.trueSolarTime（与 panTimeArgs / birthArgs 同源）；
+  // apparentSolarTime 只是复现码字段名 / 历史别名，写配置时两者一起镜像。
   const tstRow = $('#tst-row');
   if (tstRow && !tstRow._tstBound) {
     tstRow._tstBound = true;
     const sync = () => {
-      tstRow.querySelectorAll('.zi-opt').forEach((b) => b.classList.toggle('on', (b.dataset.tst === 'on') === !!cfg.apparentSolarTime));
+      const on = cfg.trueSolarTime !== false;
+      tstRow.querySelectorAll('.zi-opt').forEach((b) => b.classList.toggle('on', (b.dataset.tst === 'on') === on));
       const note = tstRow.querySelector('.zi-note');
       if (note) {
         const off = trueSolarOffsetMin(new Date());
         const s = off >= 0 ? '+' : '−';
         const p = getPlace();
-        note.textContent = cfg.apparentSolarTime
+        note.textContent = on
           ? `此刻校正 ${s}${Math.abs(Math.round(off))} 分 · 观测地 ${p.name}`
           : '按钟表北京时间';
       }
@@ -144,12 +147,13 @@ export function initCast(onCast) {
         const p = await openPlacePicker();
         if (!p) { sync(); return; }
       }
-      cfg.apparentSolarTime = want;
+      cfg.trueSolarTime = want;
+      cfg.apparentSolarTime = want; // 复现码字段名沿用 apparentSolarTime，必须与唯一口径同步
       saveCfg();
       sync();
       syncTianjiTime();
       syncManualTime();
-      toast(cfg.apparentSolarTime ? '已开真太阳时：按观测地经度校正起卦时刻' : '已关真太阳时：按钟表时间');
+      toast(want ? '已开真太阳时：按观测地经度校正起卦时刻' : '已关真太阳时：按钟表时间');
     });
     sync();
   }
@@ -159,7 +163,7 @@ export function initCast(onCast) {
     let d = parseLocalDateTime(raw);
     if (!d && raw) { toast('起卦时间无效，请重新选择'); if (tInput) tInput.focus(); return; }
     if (!d) d = new Date(); // 留空 = 此刻
-    await applyTstAt(d); // 同上：只取定位，时间折算交内核（goPan 里 panTimeArgs）
+    await applyTstAt(); // 同上：只取定位，时间折算交内核（goPan 里 panTimeArgs）
     onCast(castManual(manualYaos), 'manual', d);
   });
 
@@ -169,15 +173,11 @@ export function initCast(onCast) {
 
 // ---------- 时间回显 ----------
 
-// 真太阳时：开启后起卦时刻先做均时差+经度差校正（NOAA 算法，见 solartime.js）
-// 起卦当时取一次定位（仅"定位"来源；手选城市尊重用户选择），再按真太阳时校正
-async function applyTstAt(d) {
-  if (cfg.apparentSolarTime) await refreshLocatedPlace();
-  return applyTst(d);
-}
-
-function applyTst(d) {
-  return cfg.apparentSolarTime ? toTrueSolar(d) : d;
+// 真太阳时：开启后起卦时只取一次定位（仅"定位"来源；手选城市尊重用户选择）。
+// 时刻的均时差 + 经度差折算一律交给内核（panTimeArgs → civilForPaipan），
+// 这里绝不再把折过的钟面喂回去；关闭时不做定位刷新、也不折真太阳时。
+async function applyTstAt() {
+  if (cfg.trueSolarTime !== false) await refreshLocatedPlace();
 }
 
 
@@ -276,8 +276,8 @@ function doToss(onCast) {
 }
 
 // 乾隆通宝真图：正面汉文四字对读，背面满文「宝泉」局名（assets/coin/）
-const COIN_IMG = './assets/coin/coin-z.jpg?v=136';
-const COIN_IMG_B = './assets/coin/coin-b.jpg?v=136';
+const COIN_IMG = './assets/coin/coin-z.jpg?v=137';
+const COIN_IMG_B = './assets/coin/coin-b.jpg?v=137';
 function coinHTML() {
   return `<span class="coin-inner">
     <span class="coin-face cf"><img class="coin-img" src="${COIN_IMG}" alt="字面（乾隆通宝）" draggable="false"></span>

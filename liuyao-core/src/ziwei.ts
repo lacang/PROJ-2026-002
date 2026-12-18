@@ -30,8 +30,8 @@
  *   `yearGanZhiNote`，把口径写明，供使用者自行对表。
  */
 import { astro, data } from 'iztro';
-import { civilForPaipan, lateZiLabel, type LateZiMode, type TimeResolveInput } from './timeContext.js';
-import { normalizeGender, mergeWarnings } from './validate.js';
+import { civilForPaipan, lateZiLabel, type LateZiMode } from './timeContext.js';
+import { normalizeGender, mergeWarnings, validateDateTime } from './validate.js';
 
 export type ZiweiGender = '男' | '女';
 
@@ -46,6 +46,31 @@ export interface ZiweiInput {
   fixLeap?: boolean;
   /** 晚子时换日口径（默认 '23' 子初换日；'00' = 子正换日，23:00–23:59 留当日） */
   lateZiMode?: LateZiMode;
+  // —— 统一时间层可选字段（与 resolveTime / TimeResolveInput 同形）——
+  // 这些字段由 civilForPaipan 吃进：城市查表（含中国 1986–1991 DST）、经纬度推时区、
+  // 真太阳时、城市/坐标冲突策略。补齐后调用方无需 `as any` 也能传地点。
+  /** 出生地城市（查表主键，优先于 place） */
+  city?: string;
+  /** 出生地描述（city 查不到时作为城市兜底输入） */
+  place?: string;
+  /** 出生地纬度（北正） */
+  lat?: number;
+  /** 纬度别名 */
+  latitude?: number;
+  /** 出生地经度（东正） */
+  lon?: number;
+  /** 出生地经度别名 */
+  lonEast?: number;
+  /** 出生地经度别名 */
+  longitude?: number;
+  /** 显式时区偏移（小时）；给了就优先用它，不再按城市叠加 DST */
+  utcOffsetHours?: number;
+  /** 是否计算真太阳时（默认 true） */
+  trueSolarTime?: boolean;
+  /** 时区推断策略（无城市/显式偏移时） */
+  tzPolicy?: 'estimate' | 'strict';
+  /** 城市与经纬度冲突时是否以经纬度为准 */
+  preferCoordinates?: boolean;
 }
 
 /** 四化 */
@@ -432,7 +457,7 @@ function buildZiwei(rawInput: ZiweiInput): { chart: ZiweiChart; astrolabe: Retur
   // 时区 / 夏令时 / 真太阳时统一折算：折算后的钟面时间再进 effectiveBirth（23 点折次日），
   // 两者不冲突——真太阳时可能把 23:50 推到次日 00:05，换日自然发生。
   // 内部先过 validate.ts：紫微星表只覆盖 1900–2100，越界抛 OutOfRangeError 而不是排出空盘。
-  const eff = civilForPaipan(rawInput as unknown as TimeResolveInput, { yearRange: 'ziwei', label: '出生时间' });
+  const eff = civilForPaipan(rawInput, { yearRange: 'ziwei', label: '出生时间' });
   // eff.civil 恒为已定口径的钟面时间：无地点时原样返回；'00' 口径下 23:xx 已成同日 00:xx，
   // effectiveBirth 自然不会再把日期推到次日——日柱/命宫与时柱同一口径。
   const input: ZiweiInput = {
@@ -556,13 +581,23 @@ function yunScopeOf(palaces: ZwPalace[], index: number, stem: string, branch: st
  * 落在哪个农历月就报哪个月，并把农历月标签一起返回，避免"公历月 ≠ 农历月"的误读。
  */
 export function ziweiYunXian(input: ZiweiInput, target: ZiweiYunTarget): ZiweiYunXian {
+  // 目标时刻先过统一校验：非法日期（13 月 / 0 月 / 2 月 31 日）不得原样丢给 iztro
+  // 抛英文库异常；年份沿用紫微星表覆盖区间 1900–2100（与 paiZiwei 同一错误域）。
+  // 只给年月时仍按旧约定取 15 日、只给日期时默认 12 时，合法输入行为不变。
+  const tv = validateDateTime(
+    {
+      year: target.year, month: target.month, day: target.day ?? 15,
+      hour: target.hour ?? 12, minute: 0, second: 0,
+    },
+    { yearRange: 'ziwei', label: '运限查询时间' },
+  );
   const { chart, astrolabe: a } = buildZiwei(input);
-  const ty = target.year;
-  const tm = target.month;
-  const td = target.day ?? 15;
+  const ty = tv.year;
+  const tm = tv.month;
+  const td = tv.day;
   const solarStr = `${ty}-${tm}-${td}`;
   // 显式给 timeIndex，避免不同宿主时区下 dayjs 取到不同时辰
-  const h = a.horoscope(solarStr, hourToTimeIndex(target.hour ?? 12));
+  const h = a.horoscope(solarStr, hourToTimeIndex(tv.hour));
 
   const decadalPalace = chart.palaces.find((p) => p.index === h.decadal.index);
   const decadal = {

@@ -11,15 +11,37 @@ export const BIRTH = {
 
 const CFG_KEY = 'qintian.cfg.v1';
 
-export const cfg = loadCfg();
+/** 默认配置：真太阳时是产品既定默认开（v136 前起卦页误绑到 apparentSolarTime，不能借修 bug 改默认） */
+const CFG_DEFAULTS = { gender: '男', showShensha: true, showCangyao: true, lateZi: '23', trueSolarTime: true, apparentSolarTime: true };
+
+/**
+ * 读配置。
+ *
+ * **真太阳时的唯一口径是 `cfg.trueSolarTime`**（`panTimeArgs()` / `birthArgs()` / `resolveCastDate()` 都读它）。
+ * `cfg.apparentSolarTime` 只是复现码字段名（sharecode 的 `apparentSolarTime`）与历史兼容别名，
+ * 加载后必须与 `trueSolarTime` 镜像，否则会出现「UI 显示关、盘面却折了真太阳时」。
+ *
+ * 旧 localStorage 迁移：
+ *   - 存了 `trueSolarTime` → 以它为准，旧 `apparentSolarTime` 只当作显示残留直接覆盖；
+ *   - 没存 `trueSolarTime` 但存了旧 `apparentSolarTime` → 沿用旧开关的值（v136 之前只有这一位）；
+ *   - 两个都没有 → 用产品默认 true（不擅自改成 false）。
+ */
 function loadCfg() {
+  let saved = {};
   try {
-    // 全局统一用北京时间（仅八字牌保留自身出生时间口径，与此开关无关）
-    return { gender: '男', showShensha: true, showCangyao: true, lateZi: '23', apparentSolarTime: false, trueSolarTime: true, ...JSON.parse(localStorage.getItem(CFG_KEY) || '{}') };
-  } catch {
-    return { gender: '男', showShensha: true, showCangyao: true, lateZi: '23', apparentSolarTime: false, trueSolarTime: true };
+    const raw = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+    saved = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch { saved = {}; }
+  const out = { ...CFG_DEFAULTS, ...saved };
+  if (typeof saved.trueSolarTime !== 'boolean' && typeof saved.apparentSolarTime === 'boolean') {
+    out.trueSolarTime = saved.apparentSolarTime;
   }
+  out.trueSolarTime = out.trueSolarTime !== false;
+  out.apparentSolarTime = out.trueSolarTime; // 镜像别名：UI / 排盘 / 复现码三处永远一致
+  return out;
 }
+
+export const cfg = loadCfg();
 export function saveCfg() {
   localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
 }
@@ -230,14 +252,15 @@ export function clearPanAt() {
 
 // 排盘所用时刻：默认全应用统一北京时间；开「真太阳时」后，起卦/起盘时刻按均时差+经度差校正
 // （NOAA 算法见 solartime.js；只作用于起卦时刻，八字/星盘出生时间仍按钟面时刻，牌面另有口径标注）
-import { toTrueSolar } from './solartime.js?v=136';
-import { getPlace } from './geo.js?v=136';
+import { toTrueSolar } from './solartime.js?v=137';
+import { getPlace } from './geo.js?v=137';
 // 时区解析（QT2 码要把「这里的时区」写进码里；单机离线，无 Intl 时区库）
-import { resolveTime } from '../vendor/liuyao-core.js?v=136';
+import { resolveTime } from '../vendor/liuyao-core.js?v=137';
 export function resolveCastDate(date = new Date()) {
   const d = new Date(date.getTime());
   // v111：真太阳时按"当前观测地"经度校正（原来写死出生地沈阳）；观测地见 geo.js
-  return cfg.apparentSolarTime ? toTrueSolar(d) : d;
+  // 唯一口径是 cfg.trueSolarTime（与 panTimeArgs 同源）；apparentSolarTime 只是镜像别名
+  return cfg.trueSolarTime !== false ? toTrueSolar(d) : d;
 }
 
 /**
@@ -249,8 +272,8 @@ export function resolveCastDate(date = new Date()) {
  * （`nowGeoArgs()`），于是统一在这里拼一次；视图里不许再出现 `at.getHours()` 之类的时间推算。
  *
  * 口径开关与八字完全同源：
- *   - 真太阳时 → `cfg.trueSolarTime !== false`（默认开；旧的 `cfg.apparentSolarTime` 只管起卦输入框的
- *     即时预览，不再决定任何盘的排盘口径）
+ *   - 真太阳时 → `cfg.trueSolarTime !== false`（默认开；`cfg.apparentSolarTime` 只是复现码字段名 /
+ *     历史兼容别名，`loadCfg` 后与 `trueSolarTime` 镜像，不再单独决定任何盘的排盘口径）
  *   - 晚子时换日 → `cfg.lateZi === '00' ? '00' : '23'`
  * 显式传入的 geo 字段优先于全局配置（便于测试与复现码调用）。
  *
