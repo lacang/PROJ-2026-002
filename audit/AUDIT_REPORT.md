@@ -128,4 +128,5 @@
   1. `app/js/main.js` 的 SW 注册包在 `load` 回调里，动态入口启动后 `load` 已过导致 **SW 从未注册**（离线全废）。改为 `document.readyState === 'complete'` 时立即注册，否则再等 `load`。记录：`audit/fix-sw.md`。
   2. `tools/lib/cdp.mjs` 在 Chrome 刚启动时偶发 `/json/list` 尚无 page target，门禁随机红。加 15s 轮询等待。记录：`audit/fix-cdp.md`。
   3. `tools/_bump_impl.py` 的 gate 3 仍要求所有懒加载视图都进 SW ASSETS，与 v134+ 的「核心壳预缓存 + 视图按需缓存」设计冲突，导致无法 bump。改为只检查 `CORE_KEYS` + ASSETS 内 JS 的静态 import 闭包；同时把核心壳缺的 5 个静态依赖（`classical/reading/jingzhuanview/readingview/najiaview`）补进 `app/sw.js` ASSETS。记录：`audit/fix-bump-gate.md`。
+- `node tools/test-gates.mjs`（门禁故障注入自测）：修复用例 K 注入点后 **11/11 通过**。
 - 版本已 bump 到 **v137**，commit `0357a0c` 已推送并部署成功：**github.io 线上 `sw.js` 与本地字节一致 / `index.html ?v=137`**（2026-12-19 02:38 UTC+8 左右）。发布证据见 `releases/v137.json`。真机（iOS Safari / 微信）仍未测。

@@ -201,10 +201,12 @@ const cases = [
     name: '单页渲染成空壳（语法正确、只坏一页）',
     inject: () => {
       const src = fs.readFileSync(abs(F.tarot), 'utf8');
-      const marker = 'export function renderTarot() {';
-      if (!src.includes(marker)) throw new Error('renderTarot 定义变了，请更新用例 K 的注入点');
+      // v129 后 renderTarot 只是壳，真正落座/渲染入口是 mountTarot；注入到 mountTarot
+      // 直接 return，塔罗页只剩空壳，其他页面不受影响（2026-12-19 修复自测注入点）。
+      const marker = 'export function mountTarot() {';
+      if (!src.includes(marker)) throw new Error('mountTarot 定义变了，请更新用例 K 的注入点');
       fs.writeFileSync(abs(F.tarot), src.replace(marker,
-        marker + "\n  if (typeof window !== 'undefined') return '<div class=\"tr-wrap\"></div>'; // 故障注入：只渲染空壳"));
+        marker + "\n  if (typeof window !== 'undefined') return; // 故障注入：塔罗页不渲染，只留空壳"));
     },
     restore: [F.tarot],
     expect: 'fail',

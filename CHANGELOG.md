@@ -27,6 +27,7 @@
 - **未完成/后续**：ECT 中星算法、值宿 UTC 日界、月龄近似、13/26 条《增删卜易》引文非连续、阳宅八干坐山与立春命卦、塔罗自由牌阵复现码、v129–v136 发布记录/版本日志、CI 仍未阻断 Pages 部署、`test-gates` 覆盖不足——均已在 `audit/AUDIT_REPORT.md` 列出，未在本轮冒进修改。
 - **浏览器门禁过程中修掉的两处环境/启动问题**：SW 注册包在 `load` 回调里、动态入口启动后 `load` 已过导致从未注册（改为 readyState 已 complete 立即注册）；CDP 在 Chrome 刚启动时偶发 `/json/list` 尚无 page target（加轮询重试）。另外重写了 `bump-version.sh` 的 gate 3：只要求核心壳（`CORE_KEYS` + ASSETS 内 JS 的静态 import 闭包）进预缓存，不再要求懒加载视图；同时把核心壳缺的 5 个静态依赖补进 SW ASSETS。
 - **发版**：2026-12-19 bump 到 v137；commit `0357a0c` 已推送；`deploy.sh` 线上核验通过（github.io `sw.js` 与本地字节一致 / `index.html ?v=137`），发布记录 `releases/v137.json`。
+- **门禁自测**：修复 `tools/test-gates.mjs` 用例 K 的注入点（v129 后 `renderTarot` 只是壳，改为注入 `mountTarot`），`node tools/test-gates.mjs` **11/11** 通过。
 
 ---
 
