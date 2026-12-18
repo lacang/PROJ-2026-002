@@ -59,7 +59,7 @@
 | A4-14 门禁退出码 3 被压成 1 | 文档如实说明当前折成 1（未改实现行为） |
 | A4-10 门禁文档与实现不符 | 更新 AGENTS 架构表、门禁表、quick/no-tests 说明、test-gates 覆盖范围；v119 退役 |
 | A4-11 README 发版顺序相反 | 改为 release→提交推送→deploy→sha256 核验→补记录 |
-| A4-09（部分）CI 覆盖不足 | `.github/workflows/gates.yml` 补跑 check-topics、复现码 e2e、塔罗数据/视图/v120、AI 快照、score-regression；**Pages 部署仍未依赖 gates 通过**，未完全关闭 |
+| A4-09 CI 覆盖不足 | 本轮尝试把更多无浏览器门禁加入 CI，但推送凭据缺少 `workflow` scope，无法更新 `.github/workflows/gates.yml`，该改动已撤回；**CI 覆盖与 Pages 部署仍未依赖完整 gates**，未关闭 |
 
 ### 2.4 测试/样例
 
