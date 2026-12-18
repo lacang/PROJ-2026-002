@@ -12,7 +12,7 @@
 
 ---
 
-## v137：全量审计与优化 · 2026-12-19
+## v137：全量审计与优化 · 2026-12-19（已发版）
 
 - **触发**：主人要求对钦天监做一次完整审计并优化。审计由多路并行子智能体完成（5 路审计 + 多路内核/前端/门禁修复 + 交叉复核）；详细报告在 `audit/`。
 - **范围**：中式内核（时间层/八字/六爻/梅花/奇门/紫微）、西式与牌类内核（占星/吠陀/玄空/二十八宿/塔罗）、前端 PWA（路由/状态/SW/离线/安全/a11y/性能）、工程质量（门禁/测试/发布/文档/许可）。
@@ -26,7 +26,7 @@
 - **验证**：使用 `/opt/hermes/tools/chromium-1208/chrome-linux64/chrome`（`QT_CHROME`）实跑完整 19 步门禁，**19/19 全绿**（约 98s）；核心 `typecheck`/`npm test` 34 文件 631 用例；`score-regression` 393216/0；真机（iOS Safari / 微信）仍未测。
 - **未完成/后续**：ECT 中星算法、值宿 UTC 日界、月龄近似、13/26 条《增删卜易》引文非连续、阳宅八干坐山与立春命卦、塔罗自由牌阵复现码、v129–v136 发布记录/版本日志、CI 仍未阻断 Pages 部署、`test-gates` 覆盖不足——均已在 `audit/AUDIT_REPORT.md` 列出，未在本轮冒进修改。
 - **浏览器门禁过程中修掉的两处环境/启动问题**：SW 注册包在 `load` 回调里、动态入口启动后 `load` 已过导致从未注册（改为 readyState 已 complete 立即注册）；CDP 在 Chrome 刚启动时偶发 `/json/list` 尚无 page target（加轮询重试）。另外重写了 `bump-version.sh` 的 gate 3：只要求核心壳（`CORE_KEYS` + ASSETS 内 JS 的静态 import 闭包）进预缓存，不再要求懒加载视图；同时把核心壳缺的 5 个静态依赖补进 SW ASSETS。
-- **发版**：2026-12-19 bump 到 v137，走 `release.sh`/`deploy.sh`；发布记录见 `releases/v137.json`。
+- **发版**：2026-12-19 bump 到 v137；commit `0357a0c` 已推送；`deploy.sh` 线上核验通过（github.io `sw.js` 与本地字节一致 / `index.html ?v=137`），发布记录 `releases/v137.json`。
 
 ---
 
