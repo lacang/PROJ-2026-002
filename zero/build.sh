@@ -5,10 +5,13 @@ cd "$(dirname "$0")"
 umask 022
 mkdir -p build
 deps=../liuyao-core/node_modules
+python webcore.py
 if [[ ! -f node_modules/qrcode-generator/dist/qrcode.mjs ]]; then npm ci --ignore-scripts --no-audit --no-fund; fi
 "$deps/.bin/esbuild" main.js --bundle --platform=neutral --main-fields=module,main \
   --banner:js="globalThis.console ??= {log(){},warn(){},error(){},info(){},debug(){}};" --format=iife --charset=utf8 --outfile=build/app.js --metafile=build/meta.json
 node test.cjs
+node test_arts.cjs
+node test_motion.cjs
 "$deps/.bin/esbuild" deck.js --bundle --platform=node --outfile=build/deck.cjs
 node build/deck.cjs
 python assets.py
@@ -39,6 +42,7 @@ install -Dm644 build/qintian.png "$stage/usr/share/APPLaunch/share/images/qintia
 doc="$stage/usr/share/doc/qintian-zero"
 install -Dm644 README.md "$doc/README.md"
 install -m644 /usr/share/doc/fonts-dejavu-core/copyright "$doc/DejaVu.txt"
+install -m644 Caelus-LICENSE.txt "$doc/Caelus-LICENSE.txt"
 install -m644 QR-LICENSE.txt "$doc/QR-LICENSE.txt"
 install -m644 "$qjs/LICENSE" "$doc/QuickJS-NG.txt"
 install -m644 ../liuyao-core/src/vendor/bigfish-qimen/LICENSE "$doc/bigfish-qimen.txt"

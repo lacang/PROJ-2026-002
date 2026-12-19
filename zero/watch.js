@@ -1,5 +1,6 @@
 // 仅展示设备当前北京时间，独立于手动排盘。8 进入，Z/C 切页，退出恢复背光。
 // 月日和四柱取自 calendar，时辰取 meridian。背景和数字取 art.py 的本机图集。
+import {sprite,timeMark,overlay} from './almanac.js'
 import {solarToSiZhu} from '../liuyao-core/src/calendar.ts'
 import {meridianFromClock} from '../liuyao-core/src/meridian.ts'
 import {s,nav,turn,go,date,pretty,rect,text,center,dim,paper,gold,jade,rose,lilac,tile,header,foot} from './ui.js'
@@ -12,7 +13,6 @@ export function liveKey(k){
     go('home')
   }else if(s.view==='watch'){
     if(nav(k)||k==='O')s.page=turn(s.page,k,3)
-    if(k==='8')s.quiet=!s.quiet
   }else if(k==='D'){
     const was=host('debugLeft')
     if(!host('debug')&&!was)s.error=typeof device==='function'?'调试未能开启':'仅掌机支持无线调试'
@@ -31,19 +31,20 @@ function digits(time,y){
   }
 }
 function dial(d){
-  const point=(r,a)=>[Math.round(82+r*Math.sin(a)),Math.round(80-r*Math.cos(a))]
-  for(let i=0;i<60;i++){
-    const [x,y]=point(68,i*Math.PI/30)
-    if(i%5)rect(x-1,y-1,2,2,0x666182)
-    else tile(x-4,y-4,8,8,i%15?lilac:gold)
-  }
-  for(const [length,angle,w,color] of [[35,(d.hour%12+d.minute/60)*Math.PI/6,6,gold],[54,d.minute*Math.PI/30,4,jade]]){
-    for(let j=-6;j<length;j++){
-      const [x,y]=point(j,angle)
-      rect(x-w/2,y-w/2,w,w,color)
+  sprite(170)
+  for(const [length,angle,w,color] of [[35,(d.hour%12+d.minute/60)*Math.PI/6,5,gold],[57,d.minute*Math.PI/30,3,paper],[64,(Math.floor(s.tick/1000)%60)*Math.PI/30,1,rose]]){
+    // Distance to a round-ended line segment gives subpixel coverage.
+    const dx=Math.sin(angle),dy=-Math.cos(angle),r=w/2+.5
+    const x0=Math.floor(Math.min(-6*dx,length*dx)-r),x1=Math.ceil(Math.max(-6*dx,length*dx)+r)
+    const y0=Math.floor(Math.min(-6*dy,length*dy)-r),y1=Math.ceil(Math.max(-6*dy,length*dy)+r)
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+      const along=Math.min(length,Math.max(-6,dx*x+dy*y))
+      const alpha=Math.round(63*Math.min(1,r-Math.hypot(x-dx*along,y-dy*along)))
+      if(alpha>0)rect(81+x,82+y,1,1,color+((64+alpha)<<24))
     }
   }
-  tile(76,74,12,12,paper)
+  tile(76,77,11,11,gold)
+  tile(79,80,5,5,0x14151a)
 }
 export function watch(){
   const light=host('watch')
@@ -54,39 +55,38 @@ export function watch(){
   }
   const a=cached
   const weekday='日一二三四五六'[new Date(Date.UTC(d.year,d.month-1,d.day)).getUTCDay()]
-  const bottom=light===-2?'低电量 · 暂停常亮':light===-1?'背光不可用':s.quiet?'':'Z/C 换页    8 隐藏提示    ESC 返回'
   if(s.page===0){
-    paint(0,0,-92,320,170)
-    text(15,10,day+'   星期'+weekday,paper,14)
-    if(power>0)text(260,10,power+'%',jade,14)
-    digits(time,31)
-    center(160,119,a.lunarText+'   '+a.timeGanZhi+'时',paper)
+    sprite(91)
+    text(19,13,day+'    星期'+weekday,dim,14)
+    if(power>0)text(264,13,power+'%',jade,14)
+    digits(time,36)
+    center(160,132,a.lunarText+'    '+a.timeGanZhi+'时',gold)
   }else if(s.page===1){
     dial(d)
-    const x=236
-    center(x,20,'星期'+weekday+'  '+time,gold)
-    center(x,53,day,paper,17)
-    center(x,82,a.lunarText,dim,14)
-    center(x,114,meridianFromClock(d.hour,d.minute).meridian,jade,14)
+    timeMark(167,18,time)
+    center(234,78,'星期'+weekday+'   '+day.slice(5),gold,14)
+    center(234,102,a.lunarText,paper)
+    center(234,129,meridianFromClock(d.hour,d.minute).meridian,jade,14)
   }else{
-    center(160,13,day+'   星期'+weekday+'   '+time,paper,17)
+    sprite(172)
+    timeMark(9,4,time)
+    text(175,16,day+'   星期'+weekday,dim,14)
     ;[a.yearGanZhi,a.monthGanZhi,a.dayGanZhi,a.timeGanZhi].forEach((v,i)=>{
-      const x=9+77*i
-      tile(x,44,70,68,i===2?0x463653:0x28293f)
-      center(x+35,54,'年月日时'[i],dim,14)
-      center(x+35,78,v,i===2?gold:jade,23)
+      const x=44+i*77
+      if(i)rect(x-39,62,1,50,0x393637)
+      center(x,61,'年月日时'[i]+'柱',dim,14)
+      center(x,85,v,i===2?gold:paper,23)
     })
-    center(160,124,a.lunarText+'    日空 '+a.xunKong.join(''),gold,14)
+    center(160,132,a.lunarText+'    日空 '+a.xunKong.join(''),gold,14)
   }
-  if(bottom)center(160,151,bottom,light<0?rose:dim,14)
+  overlay(light,true)
 }
 export function toolsPage(){
   const left=host('debugLeft')
-  header('设备与快捷键','v0.3.0')
-  text(12,33,'Q   盘面扫码',gold,14);text(163,33,'S   本机收藏',jade,14)
-  text(12,56,'8   常亮时钟',lilac,14);text(163,56,'R   恢复现在',paper,14)
-  tile(8,82,304,58,left?0x543148:0x292847)
-  center(160,89,left?'D 关闭调试   '+left+' 秒':'D 开启无线调试 · 10 分钟',left?rose:paper)
-  center(160,116,'允许本机同账号 SSH 看屏和操作',dim,14)
-  foot('ESC 首页   调试到期自动关闭')
+  header('设备与快捷键','v0.4.1')
+  ;['1 六爻     2 八字     3 梅花报数','4 奇门     5 紫微     6 塔罗','7 藏盘     8 时钟     9 问事设置'].forEach((v,i)=>text(15,30+20*i,v,i===2?gold:paper,14))
+  tile(8,93,304,49,left?0x44231e:0x1b2323)
+  center(160,97,left?'D 关闭调试   '+left+' 秒':'D 开启无线调试 · 10 分钟',left?rose:paper)
+  center(160,122,'允许本机同账号 SSH 看屏和操作',dim,14)
+  foot('M 显隐钟屏菜单   OK 历法   ESC 返回')
 }

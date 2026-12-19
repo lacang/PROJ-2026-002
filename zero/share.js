@@ -1,3 +1,6 @@
+import {nowText,topics} from './almanac.js'
+import {chapters,studied} from './study.js'
+import {replayCode} from './basis.js'
 // 掌机分享层，读取当前内核结果，冻结按 Q 时的文本。二维码库 qrcode-generator (MIT)。
 // WLAN / Tailnet 临时链接由宿主生成，浏览器和无网络场景使用分段 UTF-8 文本码。
 import qr from 'qrcode-generator'
@@ -58,13 +61,15 @@ function exportTarot(){
 }
 export function exportRows(){
   switch(s.view){
-    case 'home':case 'calendar':case 'watch':{
+    case 'home':return nowText()
+    case 'da':case 'xiao':return [s.renText[0]]
+    case 'calendar':case 'watch':{
       const when=s.view==='watch'?s.live:s.now,d=date(when),a=solarToSiZhu(d)
       return [...title('历法',when),a.lunarText,[a.yearGanZhi,a.monthGanZhi,a.dayGanZhi,a.timeGanZhi].join(' '),
         '日空 '+a.xunKong.join('')+' '+meridianFromClock(d.hour,d.minute).meridian]
     }
     // 手录界面未采集性别和问事，不导出内核模板的默认性别。
-    case 'chart':return [...title('六爻 · 初至上 '+s.field),...formatCopyText(s.pan).split('\n').filter(v=>!/^([男女]测)/.test(v))]
+    case 'chart':return [...title('六爻 · 初至上 '+s.field),topics[s.rule.domain].name,s.rule.sex||'性别未设',...formatCopyText(s.pan).split('\n').filter(v=>!/^([男女]测)/.test(v))]
     case 'bazi':{
       const b=s.bazi
       return note([...title('八字 · '+b.gender),'日主 '+b.dayMaster+b.dayMasterWuXing+' 日空 '+b.xunKong.join(''),
@@ -74,7 +79,7 @@ export function exportRows(){
     }
     case 'plum':{
       const m=s.plum
-      return [...title('梅花 · 报数 '+s.first+' / '+s.field),'动爻 '+m.movingPosition,
+      return [...title(m.timeDetail?'梅花 · 时间起卦':'梅花 · 报数 '+s.first+' / '+s.field),'动爻 '+m.movingPosition,
         ...[m.benGua,m.huGua,m.bianGua].map((g,i)=>'本互变'[i]+'卦 '+g.name+' 上'+g.upper.gua+g.upper.wuXing+' 下'+g.lower.gua+g.lower.wuXing),
         '体 '+m.ti.gua+m.ti.wuXing+' 用 '+m.yong.gua+m.yong.wuXing]
     }
@@ -96,6 +101,7 @@ function bytes(value){
   return out
 }
 qr.stringToBytes=bytes
+if(typeof TextEncoder==='undefined')globalThis.TextEncoder=class{encode(t){return new Uint8Array(bytes(t))}}
 // 7-L 码限 154 字节。含四模块白边，320×170 上每模块至少 3×3 像素。
 function split(data){
   const parts=[]
@@ -110,7 +116,7 @@ function split(data){
 }
 function source(mode){
   const x=s.share
-  x.mode=mode;x.index=0;x.code=null
+  x.mode=mode;x.index=0;x.code=null;x.quick=false
   x.link=typeof device==='function'?device(mode,x.full):''
   if(!x.link){
     x.mode='plain'
@@ -120,9 +126,14 @@ function source(mode){
 export function showShare(){
   const rows=exportRows()
   if(!rows){s.error='请在盘面按 Q 分享';return}
+  const code=studied()?replayCode():''
+  if(studied()){
+    if(code)rows.splice(1,0,'复现码 '+code)
+    for(const [title,...texts] of chapters())rows.push('','【'+title+'】',...texts)
+  }
   const full=rows.join('\n')
   if(/undefined|\[object Object\]|NaN/.test(full))throw Error('Invalid export')
-  s.share={full,parts:split(full)}
+  s.share={full,replay:code,parts:split(full)}
   if(typeof previewCopy==='function')previewCopy(full)
   source(typeof device==='function'?'wifi':'plain')
 }
@@ -132,10 +143,14 @@ export function shareKey(k){
     if(typeof device==='function')device('plain','')
     if(typeof previewCopy==='function')previewCopy('')
     s.share=null
+  }else if(k==='0'&&x.replay){
+    const quick=!x.quick
+    source('plain')
+    x.quick=quick
   }else if(k==='Q')source(x.mode==='plain'?'wifi':'plain')
   else if(k==='R')source(x.mode==='tail'?'wifi':'tail')
   else if(k==='O')source(x.mode)
-  else if(nav(k)&&!x.link)x.index=turn(x.index,k,x.parts.length)
+  else if(nav(k)&&!x.link&&!x.quick)x.index=turn(x.index,k,x.parts.length)
 }
 export function renderShare(){
   const x=s.share
@@ -145,7 +160,7 @@ export function renderShare(){
     center(160,99,'OK 重新生成    ESC 返回',paper,14)
     return
   }
-  const payload=x.link||x.parts[x.index]
+  const payload=x.quick?x.replay:x.link||x.parts[x.index]
   if(x.code!==payload){
     const q=qr(0,x.link?'M':'L')
     q.addData(payload,'Byte');q.make()
@@ -156,7 +171,13 @@ export function renderShare(){
   for(let y=0;y<n;y++)for(let i=0;i<n;i++)if(x.q.isDark(y,i))
     rect(offset+i*unit,offset+y*unit,unit,unit,0)
   const cx=245
-  if(x.link){
+  if(x.quick){
+    center(cx,11,'扫码取复现码',gold)
+    center(cx,43,'离线 · 单码',jade)
+    center(cx,73,'复制至网页版',paper,14)
+    center(cx,95,'载入同一盘面',paper,14)
+    center(cx,122,'0 返回文字',dim,14)
+  }else if(x.link){
     center(cx,10,'扫码复制全文',gold)
     center(cx,41,x.mode==='tail'?'同一 Tailnet':'同一 Wi-Fi',paper,14)
     center(cx,66,remaining+' 秒有效',jade,17)
@@ -169,5 +190,5 @@ export function renderShare(){
     center(cx,96,'Z/C 上一段下一段',paper,14)
     center(cx,119,typeof device==='function'?'Q 同网   R 专网':'页面下方复制全文',dim,14)
   }
-  center(cx,146,'ESC 关闭',paper,14)
+  center(cx,146,x.replay&&!x.quick?'0 复现码  ESC 关':'ESC 关闭',paper,14)
 }

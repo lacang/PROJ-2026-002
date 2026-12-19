@@ -6,14 +6,14 @@ from art import pack
 
 source = Path('build/app.js').read_text()
 source += re.sub(r'\\u([0-9a-fA-F]{4})',lambda m:chr(int(m[1],16)),source)
-chars = sorted(set(re.findall(r'[\u2000-\u9fff\uff00-\uffef·]', source)) | set(map(chr,range(32,127))))
+chars = sorted(set(re.findall(r'[\u2000-\u9fff\uff00-\uffef·°]', source)) | set(map(chr,range(32,127))))
 font = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
 with open('build/font.bin','wb') as out:
     out.write(len(chars).to_bytes(4,'little'))
     for c in chars:
         out.write(ord(c).to_bytes(4,'little'))
     for n in [14,17,23]:
-        face=ImageFont.truetype(font,n,index=2)
+        face=ImageFont.truetype(font.replace('Regular','Bold') if n==23 else font,n-1,index=2)
         for c in chars:
             tile=Image.new('L',(n,n))
             x=(n+1)//2 if ord(c)<128 else n
@@ -32,7 +32,7 @@ from html import escape
 deps = Path('../liuyao-core/node_modules')
 with Path('build/qintian-zero.html').open('a') as page:
     page.write('<template id="third-party-notices">')
-    for path in [Path('QR-LICENSE.txt'),Path('/usr/share/doc/fonts-dejavu-core/copyright'),deps/'lunar-javascript/LICENSE',deps/'mingpan/LICENSE',
+    for path in [Path('Caelus-LICENSE.txt'),Path('QR-LICENSE.txt'),Path('/usr/share/doc/fonts-dejavu-core/copyright'),deps/'lunar-javascript/LICENSE',deps/'mingpan/LICENSE',
                  *(deps/name/'LICENSE' for name in ['iztro','lunar-typescript','lunar-lite','i18next','dayjs']),
                  Path('../liuyao-core/src/vendor/bigfish-qimen/LICENSE'),deps/'astronomy-engine/astronomy.js',Path('/usr/share/doc/fonts-noto-cjk/copyright')]:
         notice=path.read_text()

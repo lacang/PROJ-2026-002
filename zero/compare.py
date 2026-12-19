@@ -22,6 +22,7 @@ with sync_playwright() as pw:
             getItem:k=>memory.get(k), setItem:(k,v)=>memory.set(k,v)
           }})
           Date.now=()=>1793001600000
+          window.tossFrame=undefined
           let seed=17
           crypto.getRandomValues=(buf)=>{
             for(let i=0;i<buf.length;i++)buf[i]=seed=(Math.imul(1664525,seed)+1013904223)>>>0

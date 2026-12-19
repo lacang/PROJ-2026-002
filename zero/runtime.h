@@ -124,7 +124,7 @@ static char debugRequest(void){
             for(int i=0;i<W;i++)for(int c=0;c<3;c++)row[3*i+c]=rgb[j][i]>>(16-8*c);
             if(send(fd,row,sizeof row,0)<0)break;
         }
-    }else if(n==5&&!memcmp(command,"key ",4)&&command[4]&&strchr("0123456789ZCOEBRSQ",command[4])){
+    }else if(n==5&&!memcmp(command,"key ",4)&&command[4]&&strchr("0123456789ZCOEBRSQM",command[4])){
         keycode=command[4];send(fd,"OK\n",3,0);
     }else send(fd,"INVALID\n",8,0);
 finish:
@@ -157,7 +157,7 @@ static JSValue bridge(JSContext *ctx,JSValueConst self,int argc,JSValueConst *ar
     else if(!strcmp(op,"view")&&argc>1){
         const char *name=JS_ToCString(ctx,args[1]);
         if(name){
-            if(watch&&strcmp(name,"watch"))endWatch();
+            if(watch&&strcmp(name,"watch")&&strcmp(name,"home"))endWatch();
             snprintf(viewName,sizeof viewName,"%s",name);
             JS_FreeCString(ctx,name);
         }

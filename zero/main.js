@@ -1,7 +1,13 @@
+import {dashboard,hall,ritual,plumCards} from './almanac.js'
+import {args,freeze,timed,cities,provinces} from './basis.js'
+import {openStudy,studied,study,studyKey} from './study.js'
+import {ren,renView,renKey} from './ren.js'
+import {coinKey,coinStart,coinView} from './coin.js'
+import {nav,turn} from './ui.js'
 import {showShare,shareKey,renderShare} from './share.js'
 import {liveKey,watch,toolsPage} from './watch.js'
 // CardputerZero 键盘状态机与绘图。排盘均取自本仓 liuyao-core。
-// boot 后由宿主调用 step(key, epochMs)，仅绘图，不保存个人数据。
+// boot 后由宿主调用 step(key, epochMs)，五术完成后由 records.js 按当前归档选项保存。
 import { solarToSiZhu } from '../liuyao-core/src/calendar.ts'
 import { paipan } from '../liuyao-core/src/paipan.ts'
 import { meiHuaByNumbers } from '../liuyao-core/src/meihua.ts'
@@ -13,15 +19,8 @@ import {openQi,openZi,chartKey,renderStars} from './stars.js'
 import {save,library,recordsKey,renderRecords} from './records.js'
 import {openTarot,tarotKey,renderTarot} from './tarot.js'
 
-function home(){
-  image(0)
+function calendar(){
   const d=date(s.now)
-  const [day,time]=pretty(s.now).split('  ')
-  text(10,6,'钦天监',gold)
-  text(78,8,day,dim,14)
-  text(10,29,time,paper,23)
-  text(85,34,s.fixed?'手动':'北京',lilac,14)
-  if(d.year<1901||d.year>2099)return foot('0 设置北京时间     ESC 退出')
   const a=solarToSiZhu(d)
   if(s.view==='calendar'){
     image(1)
@@ -29,7 +28,7 @@ function home(){
     center(160,32,a.lunarText+'   空 '+a.xunKong.join(''),gold)
     ;[a.yearGanZhi,a.monthGanZhi,a.dayGanZhi,a.timeGanZhi].forEach((v,i)=>{
       const x=9+77*i
-      tile(x,56,70,57,i===2?0x493659:panel)
+      tile(x,56,70,57,i===2?0x39291f:panel)
       center(x+35,61,'年月日时'[i]+'柱',dim,14)
       center(x+35,82,v,i===2?gold:paper,23)
     })
@@ -37,18 +36,11 @@ function home(){
     center(160,122,m.meridian+'    '+m.range.replace('–',' - '),jade,14)
     return foot('0 设时    R 现在    Q 扫码    ESC')
   }
-  text(10,59,a.lunarText,paper,14)
-  text(160,59,'空 '+a.xunKong.join(''),gold,14)
-  ;['六爻','八字','梅花','奇门','紫微','塔罗'].forEach((label,i)=>{
-    const x=7+103*(i%3),y=82+34*Math.floor(i/3)
-    text(x+32,y+6,label)
-    text(x+80,y+8,String(i+1),accents[i],14)
-  })
-  center(160,152,'OK 历法  7 藏盘  8 时钟  9 设备  0 设时',dim,14)
+
 }
 function yao(x,y,w,yang,color){
-  if(yang)rect(x,y,w,5,color)
-  else {rect(x,y,w/2-3,5,color);rect(x+w/2+3,y,w/2-3,5,color)}
+  if(yang)tile(x,y,w,5,color)
+  else {tile(x,y,w/2-3,5,color);tile(x+w/2+3,y,w/2-3,5,color)}
 }
 function entry(){
   tile(7,29,153,116);tile(167,29,146,116)
@@ -85,7 +77,7 @@ function chart(){
       text(287,y,v.shiYing||'',jade)
     })
   }
-  foot('Z/C 翻页  退格 改爻  Q 扫码  S 存')
+  foot('Z/C 翻页   R 详解   Q 码   S 存')
 }
 function bazi(){
   const b=s.bazi
@@ -93,7 +85,7 @@ function bazi(){
     header('八字 · '+b.gender,pretty(s.at))
     ;[b.year,b.month,b.day,b.time].forEach((p,i)=>{
       const x=43+i*78
-      tile(x-36,29,72,115,i===2?0x423456:panel)
+      tile(x-36,29,72,115,i===2?0x372820:panel)
       center(x,32,'年月日时'[i]+'柱',dim,14)
       center(x,50,p.ganTenGod,jade,14)
       center(x,69,p.ganZhi,gold,23)
@@ -112,29 +104,28 @@ function bazi(){
 }
 function plum(){
   const m=s.plum
-  header('梅花 · 报数',s.first+' / '+s.field+'    第 '+m.movingPosition+' 爻动')
-  ;[m.benGua,m.huGua,m.bianGua].forEach((g,i)=>{
-    const x=57+103*i
-    tile(x-49,29,97,89,i===0?0x41334a:panel)
-    center(x,33,['本卦','互卦','变卦'][i],dim,14)
-    center(x,54,g.name,i===0?gold:paper)
-    center(x,79,'上 '+g.upper.gua+g.upper.wuXing,jade,14)
-    center(x,99,'下 '+g.lower.gua+g.lower.wuXing,jade,14)
-  })
-  center(160,123,'体 '+m.ti.gua+m.ti.wuXing+'    用 '+m.yong.gua+m.yong.wuXing,gold)
-  foot('OK 报数    Q 扫码    S 存    ESC')
+  header(m.timeDetail?'梅花 · 时间':'梅花 · 报数',(m.timeDetail?pretty(s.at):s.first+' / '+s.field)+'  '+m.movingPosition+'爻动')
+  plumCards(m)
+  foot('R 详解   OK 报数   Q 扫码   S 存')
+
 }
 function render(){
   if(typeof device==='function')device('view',s.share?'share':s.view)
   if(s.share){image(1);return renderShare()}
+  if(s.study){image(1);return study()}
   if(s.view==='watch'){image(1);return watch()}
   if(s.view==='tools'){image(1);return toolsPage()}
-  if(s.view!=='home')image(1)
+  image(1)
   if(['records','delete'].includes(s.view))return renderRecords()
   if(s.view.startsWith('tarot'))return renderTarot()
   if(['qi','zi','yun'].includes(s.view))return renderStars()
   switch(s.view){
-    case 'home':case 'calendar':return home()
+    case 'home':return dashboard()
+    case 'calendar':return calendar()
+    case 'hall':return hall()
+    case 'prefs':case 'gate':return ritual()
+    case 'coin':return coinView()
+    case 'da':case 'xiao':return renView()
     case 'entry':return entry()
     case 'chart':return chart()
     case 'bazi':return bazi()
@@ -143,7 +134,7 @@ function render(){
       header(s.after==='yun'?'查询运限 · 北京时间':'设时 · 北京时间','1901 - 2099')
       center(160,44,'依次输入公历年月日时分',dim)
       center(160,74,pretty(s.field.padEnd(12,'_')),gold,23)
-      center(160,117,'12 位数字   23 时换日柱',jade,14)
+      center(160,117,'12 位数字   OK 确认   退格修改',jade,14)
       break
     case 'gender':
       header((s.mode===5?'紫微':'八字')+' · 出生时间','北京时间')
@@ -159,15 +150,84 @@ function render(){
   }
   foot('OK 确认    退格 修改    ESC 首页')
 }
+function archive(){
+  if(!s.manualOnly)save(true)
+}
+function complete(values,method){
+  if(method==='time'){freeze();values=timed(s.at).yaoValues}
+  s.method=method
+  s.pan=paipan({...args(s.at),gender:s.rule.sex,yaoValues:values})
+  go('chart',values.join(''));archive()
+}
+function castArt(i){
+  freeze()
+  if(i===1){s.mode=3;s.plum=timed(s.at);go('plum')}
+  if(i===2){s.mode=4;openQi(s.at)}
+  if(i===3||i===4)ren(i===3)
+  archive()
+}
+function prefs(){
+  s.prefBack=[s.view,s.page]
+  go('prefs')
+}
 function input(k){
   if(s.share)return shareKey(k)
+  if(['home','watch'].includes(s.view)&&(k==='M'||k==='B'||k==='8'&&s.view==='watch')){
+    s.menu=!s.menu
+    return
+  }
   if(k==='Q')return showShare()
+  if(s.study)return studyKey(k)
+  if(studied()&&k==='7'&&s.view!=='qi')return library()
+  if(studied()&&k==='R')return openStudy()
+  if(s.view==='coin')return coinKey(k,complete,prefs)
+  if(s.view==='prefs'){
+    const p=s.pref
+    if(k==='E'||k==='B'||k==='O'){go(s.prefBack[0]);s.page=s.prefBack[1]}
+    if(k==='1')p.late=p.late==='23'?'00':'23'
+    if(k==='2')p.city=p.city<0?0:-1
+    if(nav(k))p.city=turn(p.city+1,k,cities.length+1)-1
+    if(k==='6'||k==='7'){
+      const i=provinces.indexOf(cities[p.city]?.[3])
+      const next=turn(i<0&&k==='6'?0:i,k==='6'?'Z':'C',provinces.length)
+      p.city=cities.findIndex(c=>c[3]===provinces[next])
+    }
+    if(k==='3')p.domain=(p.domain+1)%8
+    if(k==='4')s.manualOnly=!s.manualOnly
+    if(k==='5')p.sex=p.sex==='男'?'女':p.sex==='女'?undefined:'男'
+    return
+  }
+  if(s.view==='hall'||s.view==='gate'){
+    if(k==='E'||k==='B'){go(s.view==='hall'?'home':'hall');return}
+    if(k==='0'){s.after=s.view;go('clock');return}
+    if(k==='R'){s.fixed='';return}
+    if(k==='9')return prefs()
+    if(s.view==='gate'){
+      if(k==='O')return castArt(s.art)
+      if(k==='1'&&s.art===1){s.mode=3;freeze();go('upper')}
+      return
+    }
+    if(nav(k))s.page=turn(s.page,k,5)
+    if(k==='O'||/^[1-5]$/.test(k)){
+      s.fromHall=true
+      s.art=k==='O'?s.page:Number(k)-1
+      if(!s.art)return coinStart()
+      go('gate')
+    }
+    return
+  }
+  if(s.view==='tools'&&k==='9')return prefs()
+  if(s.view==='tools'&&k==='O'){go('calendar');return}
+  if(s.view==='tools'&&/^[1-8]$/.test(k))go('home')
   if(['watch','tools'].includes(s.view))return liveKey(k)
   const digit=/^[0-9]$/.test(k)
   if(['records','delete'].includes(s.view))return recordsKey(k)
   if(k==='S'&&s.view!=='home')return save()
+  if(s.view==='da'||s.view==='xiao')return renKey(k)
   if(s.view.startsWith('tarot'))return tarotKey(k)
   if(['qi','zi','yun'].includes(s.view))return chartKey(k)
+  if(k==='E'&&s.view==='home'&&s.page){s.page=0;return}
+  if(k==='E'&&s.fromHall&&['entry','plum','chart','upper','lower'].includes(s.view)){go('hall');return}
   if(k==='E'){
     if(s.view==='home')return true
     go(s.view==='clock'?s.after:'home')
@@ -191,35 +251,37 @@ function input(k){
       return
     }
     if(k==='R')s.fixed=''
-    if(digit)s.mode=+k
-    if(k==='3'){s.at=s.now;go('upper')}
+    if(nav(k)){s.page=turn(s.page,k,5);return}
+    if(k==='O'){s.fromHall=false;go('hall');return}
+    if(k==='S'){go('calendar');return}
+    if(digit){s.mode=+k;s.fromHall=false}
+    if(k==='1')return coinStart()
+    if(k==='3'){freeze();go('upper')}
     if(k==='7')return library()
-    if(k==='8'){s.quiet=false;go('watch')}
+    if(k==='8')go('watch')
     if(k==='9'){s.mode=0;go('tools')}
     if(k==='6')return openTarot()
-    if(k==='O'&&date(s.now).year>=1901&&date(s.now).year<=2099)go('calendar')
-    if(k==='4')return openQi()
+    if(k==='4')return castArt(2)
     if(k==='5'){s.at=s.now;go('gender')}
-    if((k==='1'||k==='2')&&date(s.now).year>=1901&&date(s.now).year<=2099){
+    if(k==='2'&&date(s.now).year>=1901&&date(s.now).year<=2099){
       s.at=s.now
-      go(k==='1'?'entry':'gender')
+      go('gender')
     }
     return
   }
   if(s.view==='chart'||s.view==='bazi'){
-    if(s.view==='chart'&&k==='B'){go('entry',s.field.slice(0,-1));return}
+    if(s.view==='chart'&&k==='B'&&s.method==='manual'){go('entry',s.field.slice(0,-1));return}
     const pages=s.view==='bazi'?[0,1]:s.pan.bianGua?[0,1,2]:[0,2]
     if(['Z','C','O'].includes(k))s.page=pages[(pages.indexOf(s.page)+(k==='Z'?-1:1)+pages.length)%pages.length]
     return
   }
-  if(s.view==='plum'){if(k==='O'){s.at=s.now;go('upper')};return}
+  if(s.view==='plum'){if(k==='O'){freeze();go('upper')};return}
   if(k==='B'){s.field=s.field.slice(0,-1);return}
   if(s.view==='entry'){
     if(digit&&+k>=6&&s.field.length<6)s.field+=k
     if(k==='O'){
       if(s.field.length!==6){s.error='请先录满六爻';return}
-      s.pan=paipan({...date(s.at),yaoValues:[...s.field].map(Number)})
-      go('chart',s.field)
+      complete([...s.field].map(Number),'manual')
     }
     return
   }
@@ -235,21 +297,25 @@ function input(k){
     go(s.after)
   }else if(+s.field<1||+s.field>64)s.error='请输入 1 - 64'
   else if(s.view==='upper'){s.first=s.field;go('lower')}
-  else {s.plum=meiHuaByNumbers(+s.first,+s.field);go('plum',s.field)}
+  else {s.plum=meiHuaByNumbers(+s.first,+s.field);go('plum',s.field);archive()}
 }
 globalThis.step=(k,t)=>{
+  s.tick=t
   s.live=stamp(t);s.now=s.fixed||s.live
   if(k)s.error=''
   try{
-    if(input(k)===true)return true
+    if(k&&input(k)===true)return true
     s.live=stamp(t);s.now=s.fixed||s.live
+    globalThis.repeatScreen=['home','watch'].includes(s.view)&&!s.share
+    globalThis.wantMotion=s.view==='coin'&&!s.share&&!s.abandon&&s.tosses.length<6
     render()
+    if(s.archived&&studied()&&!s.share&&!s.study)tile(311,12,5,5,jade)
     if(!s.share&&s.view!=='tools'&&typeof device==='function'&&device('debugLeft','')>0)rect(0,0,5,5,rose)
   }catch(e){
     rect(0,0,320,170,ink)
     center(160,70,'计算失败，请核对输入',gold)
     foot('ESC 返回')
-    return String(e)
+    return String(e)+(e.stack||'')
   }
   return false
 }

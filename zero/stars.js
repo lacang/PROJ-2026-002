@@ -1,3 +1,4 @@
+import {args} from './basis.js'
 // 时家转盘与紫微斗数掌机视图，直接读内核 qimen / ziwei 的宫位和运限。
 // 入口 openQi、openZi，chartKey 只更新会话，renderStars 绘制当前页。
 import {paiQiMen} from '../liuyao-core/src/qimen.ts'
@@ -10,7 +11,7 @@ const ring=[12,8,4,0,1,2,3,7,11,15,14,13]
 const arrow=' 至 '
 export function openQi(at=s.now){
   s.at=at
-  s.q=paiQiMen(date(s.at))
+  s.q=paiQiMen(args(s.at));s.filter=0
   s.focus=s.q.zhiFu.palace-1
   go('qi')
 }
@@ -25,22 +26,26 @@ export function openZi(birth){
 const stem=x=>x||'--'
 function qi(){
   const q=s.q,p=q.palaces[s.focus]
+  const filters=['全部','值符','值使','空','马','墓','迫','刑']
+  const kind=filters[s.filter]
   const title=q.dun+q.ju+'局  '+q.jieQi+q.yuan
   if(!s.page){
-    header(title,'符 '+q.zhiFu.star+'   使 '+q.zhiShi.door)
+    header(title,s.filter?'筛选 · '+kind:'符 '+q.zhiFu.star+'   使 '+q.zhiShi.door)
     luoshu.forEach((n,i)=>{
       const v=q.palaces[n-1],x=6+103*(i%3),y=29+39*Math.floor(i/3)
-      const on=v===p
-      tile(x,y,100,37,on?blue:panel)
-      text(x+5,y+2,v.palaceName+n,on?ink:blue,14)
+      const on=!s.filter?v===p:s.filter===1?n===q.zhiFu.palace:s.filter===2?n===q.zhiShi.palace:
+        [...v.marks,...(v.jiMarks||[])].some(m=>m.includes(kind))
+      const tone={木:0x182321,水:0x191f26,土:0x25211e,金:0x212227,火:0x291f21}[v.palaceElement]
+      tile(x,y,100,37,on?gold:tone||panel)
+      text(x+5,y+2,v.palaceName+n,on?ink:dim,14)
       text(x+36,y+2,v.god,on?ink:dim,14)
       text(x+5,y+19,v.star,on?ink:paper,14)
       text(x+36,y+19,v.door,on?ink:gold,14)
       text(x+80,y+2,v.skyStem,on?ink:jade,14)
-      text(x+80,y+19,v.earthStem,on?ink:lilac,14)
+      text(x+80,y+19,v.earthStem,on?ink:dim,14)
       if(v.jiGanStem)text(x+65,y+2,v.jiGanStem,on?ink:rose,14)
     })
-    return foot('1-9 进宫  0 局况  Q 扫码  S 存')
+    return foot('1-9 宫   0 局   退格筛选   R 解   Q 码')
   }
   if(s.page===2){
     header('奇门 · 拆补',pretty(s.at))
@@ -70,14 +75,14 @@ function ziMap(){
   z.palaces.forEach(p=>{
     const i=ring[p.index],x=6+78*(i%4),y=28+30*Math.floor(i/4)
     const on=s.focus===p.index
-    tile(x,y,75,28,on?lilac:p.isSoulPalace?0x483857:panel)
+    tile(x,y,75,28,on?gold:p.isSoulPalace?0x3a2b21:panel)
     text(x+6,y+7,p.name,on?ink:p.isSoulPalace?gold:paper,14)
     text(x+39,y+7,p.ganZhi,on?ink:p.isBodyPalace?jade:dim,14)
   })
   const p=z.palaces[s.focus]
   center(160,62,p.name+'  '+p.decadalRange.join('-')+'岁',gold,14)
   center(160,85,p.majorStars.map(a=>a.name).join(' ')||'空宫',paper)
-  foot('Z/C 宫 OK 星 1 命盘 2 运限 Q 码 S 存')
+  foot('Z/C 选宫   OK 星曜   1 命盘   2 运限')
 }
 function ziOverview(){
   const z=s.z
@@ -159,16 +164,17 @@ export function chartKey(k){
     if(k==='E')go('zi')
     return
   }
+  if(s.view==='qi'&&k==='B'&&!s.page){s.filter=(s.filter+1)%8;return}
   if(k==='E'||k==='B'){
     if(s.page)s.page=0
-    else go('home')
+    else go(s.view==='qi'&&s.fromHall?'hall':'home')
     return
   }
   if(s.view==='qi'){
     if(k==='0')s.page=s.page===2?0:2
     if(/^[1-9]$/.test(k)){s.focus=+k-1;s.page=1}
     if(k==='O')s.page=s.page?0:1
-    if(nav(k)){s.focus=turn(s.focus,k,9);if(s.page===2)s.page=0}
+    if(nav(k)){s.filter=0;s.focus=turn(s.focus,k,9);if(s.page===2)s.page=0}
     return
   }
   if(k==='1')s.page=s.page===-1?0:-1

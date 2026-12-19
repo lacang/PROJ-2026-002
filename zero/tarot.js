@@ -23,7 +23,7 @@ function select(){
   spreads.forEach((spread,i)=>{
     const x=6+103*(i%3),y=29+39*Math.floor(i/3)
     const chosen=i===s.choice
-    tile(x,y,100,36,chosen?gold:0x2b2844)
+    tile(x,y,100,36,chosen?gold:0x1c1e23)
     text(x+7,y+11,String(i+1),chosen?ink:gold,14)
     center(x+59,y+10,short[i],chosen?ink:paper,14)
   })
@@ -47,10 +47,10 @@ function pick(){
   const left=Math.min(Math.max(0,t.cursor-7),t.pile.length-15)
   for(let i=0;i<15;i++){
     const active=left+i===t.cursor,x=12+20*i,y=active?89:98
-    tile(x,y,17,29,active?gold:0x504779)
+    tile(x,y,17,29,active?gold:0x3b4048)
     const c=active?ink:lilac
     rect(x+3,y+3,11,23,c)
-    rect(x+4,y+4,9,21,active?gold:0x504779)
+    rect(x+4,y+4,9,21,active?gold:0x3b4048)
     for(let j=-4;j<=4;j++){
       const w=3-Math.floor(0.7*Math.abs(j))
       rect(x+9-w,y+14+j,2*w-1,1,c)
@@ -79,12 +79,12 @@ function face(){
   text(263,9,counter,dim,14)
   if(back){
     center(201,50,'牌已落位',paper,23)
-    tile(131,92,142,34,0x433656)
+    tile(131,92,142,34,0x3f2d27)
     center(202,100,'OK  翻开',gold)
     return foot('手动翻牌    ESC 离开本局')
   }
   text(97,33,card.name,paper,23)
-  tile(254,32,56,25,reverse?0x543047:0x1c4341)
+  tile(254,32,56,25,reverse?0x482a25:0x1e322e)
   center(282,37,reverse?'逆位':'正位',reverse?rose:jade,14)
   const rows=s.page?lines(m.scene,210):m[reverse?'reversed':'upright'].flatMap(v=>lines(v,210))
   if(s.page)text(97,61,'牌面图景',lilac,14)
@@ -99,7 +99,7 @@ function summary(){
   const start=4*Math.floor(t.index/4)
   t.cards.slice(start,start+4).forEach(({id,reverse},i)=>{
     const j=start+i,y=30+i*29,active=j===t.index
-    tile(7,y,306,26,active?0x4a3952:0x25263d)
+    tile(7,y,306,26,active?0x403128:0x1c1e23)
     text(14,y+6,String(j+1),active?gold:dim,14)
     text(38,y+6,t.spread.positions[j].label,dim,14)
     text(192,y+6,deck[id].name,paper,14)

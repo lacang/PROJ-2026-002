@@ -37,5 +37,15 @@ with sync_playwright() as pw:
     assert len(db())==1
     keys("Backspace","Enter")
     assert db()==[] and not errors,errors
+    page.reload()
+    keys("Enter","1")
+    for i in range(6):
+        keys("Space","Enter")  # 动画期间的第二次输入不应额外投掷。
+        page.wait_for_function("!busy")
+        assert db()==[]
+    keys("Enter","q")
+    assert len(db())==1 and db()[0][3]['method']=='coins'
+    assert '复现码 QT2-' in page.locator('textarea').input_value()
+    assert not errors,errors
     browser.close()
     print("PASS · offline preview, 390px, real Web Crypto, persistent replay, delete and cancel")

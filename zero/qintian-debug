@@ -20,8 +20,8 @@ def main():
     if cmd=='key':
         k=(args.button or '').upper()
         k={'ENTER':'O','OK':'O','ESC':'E','BACK':'B','LEFT':'Z','RIGHT':'C'}.get(k,k)
-        if len(k)!=1 or k not in '0123456789ZCOEBRSQ':
-            parser.error('Use 0-9, Z, C, OK, ESC, BACK, R, S or Q')
+        if len(k)!=1 or k not in '0123456789ZCOEBRSQM':
+            parser.error('Use 0-9, Z, C, OK, ESC, BACK, M, R, S or Q')
         cmd+=' '+k
     elif args.button:parser.error('Unexpected argument')
     with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as client:
