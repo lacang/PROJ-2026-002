@@ -472,6 +472,11 @@ function verdict(r) {
   return { level, pros, cons, rhythm, score };
 }
 
+/** 给多盘和参复用：沿用本页既有课体合参，不另造分数。 */
+export function daLiuRenVerdict(r) {
+  return verdict(r);
+}
+
 function __renderDaLiuRen(at = nowDate(), geo = nowGeoArgs()) {
   if (!isCasted('daliuren')) return gateHTML('daliuren');
   const r = qiKe(at, geo);

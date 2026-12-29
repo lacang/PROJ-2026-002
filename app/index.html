@@ -221,6 +221,13 @@ body.qt-lock { overflow: hidden; }
         <span class="q-ico">合</span><span>多盘合参 · 问事</span>
       </button>
     </div>
+    <!-- 多盘和参：独立模块，命盘 / 一事一占两大模式 -->
+    <div class="quick-row" id="home-duopan-row">
+      <button class="quick-btn" type="button" data-open="duopan"
+              style="grid-column:1/-1;flex-direction:row;justify-content:center;gap:9px">
+        <span class="q-ico">参</span><span>多盘和参 · 同一件事</span>
+      </button>
+    </div>
 
     <div class="meridian-strip" id="home-meridian"></div>
 
@@ -331,6 +338,16 @@ body.qt-lock { overflow: hidden; }
       <div class="top-right"></div>
     </header>
     <div class="subview-body" id="hecan-body"></div>
+  </section>
+
+  <!-- ============ 多盘和参：命盘 / 一事一占 ============ -->
+  <section class="view subview" id="view-duopan">
+    <header class="topbar">
+      <button class="icon-btn" data-back>‹</button>
+      <div class="brand">多盘和参</div>
+      <div class="top-right"></div>
+    </header>
+    <div class="subview-body" id="duopan-body"></div>
   </section>
 
   <!-- ============ 本命星盘（西方古典占星） ============ -->

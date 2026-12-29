@@ -16,11 +16,17 @@
 
 - **触发**：主人要求全站随机抽选改走纯物理真随机，消灭 `Math.random()` / 伪随机兜底。
 - **引擎**：新增 `app/js/trng.js`，全局接口 `window.QintianjianTRNG`。在线优先 ANU 量子源，失败则 RANDOM.ORG 大气噪声；离线/超时无缝降级为 `crypto.getRandomValues` + DeviceMotion 低位噪声 + 指针/触摸时序，SHA-256 混合。原生钩子 `window.__QINTIANJIAN_NATIVE_TRNG__` 可注入 Secure Enclave 字节。区间整数/掷硬币/Fisher–Yates 一律拒绝采样。
-- **替换**：六爻摇铜钱、塔罗/卡牌洗牌与正逆位、地占撒点、藏占掷骰/掷钱、卡牌引擎 `secureRandomInt`、案例编号、星官视觉抖动。观心/天机等确定性种子机制保持原样（同输入同结果）。
+- **替换**：六爻摇铜钱、塔罗/卡牌洗牌与正逆位、地占撒点、藏占掷骰/掷钱、卡牌引擎 `secureRandomInt`、案例编号、星官视觉抖动。观心/天机等确定性种子机制保持原样（同输入同结果）。多盘和参的 `hecan/trng.js` 会优先探测本接口。
 - **审计 UI**：起卦/抽牌结果展示熵源标签、时间戳与摘要前缀。
 - **验证**：`node tools/scan-no-math-random.mjs`、`node tools/test-trng.mjs`；并入 `gates.sh` 与 CI 静态作业。
 
 ---
+
+## 未发版：多盘和参（命盘 / 一事一占）
+
+- **触发**：同一件事需要把现有术数并行摊开对照，而不是只开一盘。
+- **做法**：新增独立目录 `app/js/hecan/` 与入口「多盘和参」。命盘模式并行八字、紫微、西方古典、吠陀；问事模式锁定同一时刻，并行六爻、奇门、梅花、小六壬、大六壬、塔罗、地占、藏占。输出共识、分歧、对照矩阵、加权综合，并支持 AI 解盘包与本机历史。随机环节优先 `window.QintianjianTRNG`，否则 `crypto.getRandomValues` 拒绝采样。旧页「多盘合参」不动。
+- **验证**：`TZ=Asia/Shanghai bash tools/gates.sh` 20/20 全绿；`node tools/test-hecan.mjs` 54 项通过；真实浏览器走通命盘排盘、一事一占、解盘包与历史回看。
 
 ## v137：全量审计与优化 · 2026-12-19（已发版）
 

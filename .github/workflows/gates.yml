@@ -57,6 +57,9 @@ jobs:
       - name: 物理真随机引擎自测
         run: node tools/test-trng.mjs
 
+      - name: 多盘和参自测
+        run: node tools/test-hecan.mjs
+
   core:
     name: 六爻核心单测 + vendor 同步
     runs-on: ubuntu-latest

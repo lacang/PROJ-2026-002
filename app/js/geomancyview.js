@@ -159,6 +159,11 @@ function chartFromMothers(mothers) {
   return buildChart(f);
 }
 
+/** 给多盘和参复用：由已生成的四母推出整盘。随机撒点仍由调用方负责。 */
+export function geomancyFromMothers(mothers) {
+  return chartFromMothers(mothers);
+}
+
 export function castGeomancy() {
   try { requestMotionPermission(); } catch { /* */ }
   for (let attempt = 0; attempt < 64; attempt++) {
