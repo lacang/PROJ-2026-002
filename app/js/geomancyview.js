@@ -168,6 +168,11 @@ function chartFromMothers(mothers) {
   return buildChart(f);
 }
 
+/** 给多盘和参复用：由已生成的四母推出整盘。随机撒点仍由调用方负责。 */
+export function geomancyFromMothers(mothers) {
+  return chartFromMothers(mothers);
+}
+
 export function castGeomancy() {
   for (let attempt = 0; attempt < 64; attempt++) {
     // 4 母：每母由 4 随机行（火风水土）组成

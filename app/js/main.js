@@ -20,6 +20,7 @@ const SPECS = {
   'baziview.js': './baziview.js?v=137',
   'meihuaview.js': './meihuaview.js?v=137',
   'hecanview.js': './hecanview.js?v=137',
+  'hecan/view.js': './hecan/view.js?v=137',
   'qimenview.js': './qimenview.js?v=137',
   'astroview.js': './astroview.js?v=137',
   'astromodes.js': './astromodes.js?v=137',
@@ -103,7 +104,7 @@ const CORE_KEYS = new Set([
 
 /** 视图名 → SPECS 键（懒加载的入口表；一个视图只多拉它自己那一坨） */
 const VIEW_KEY = {
-  bazi: 'baziview.js', meihua: 'meihuaview.js', hecan: 'hecanview.js', qimen: 'qimenview.js',
+  bazi: 'baziview.js', meihua: 'meihuaview.js', hecan: 'hecanview.js', duopan: 'hecan/view.js', qimen: 'qimenview.js',
   astro: 'astroview.js', vedic: 'vedicview.js', zhuyou: 'zhuyou/zhuyouview.js',
   yangzhai: 'yangzhai/yangzhaiview.js', ziwei: 'ziweiview.js', cards: 'cardsview.js',
   globe: 'globe.js', mansion: 'mansionview.js', daliuren: 'daliurenview.js',
@@ -114,6 +115,7 @@ const VIEW_KEY = {
 /** 视图专属样式：跟模块一起懒装（首屏只留 style.css + place.css + planet-hour.css） */
 const VIEW_CSS = {
   classic: './css/classic.css?v=137', tarot: './css/tarot.css?v=137',
+  duopan: './css/hecan.css?v=137',
   tibet: './css/tibet.css?v=137', vedic: './css/vedic.css?v=137',
   zhuyou: './css/zhuyou.css?v=137', yangzhai: './css/yangzhai.css?v=137',
 };
@@ -136,6 +138,7 @@ const RENDER = {
   meihua: (m) => { const b = $('#meihua-body'); if (b) b.innerHTML = m.renderMeiHua(); },
   qimen: (m) => { const b = $('#qimen-body'); if (b) b.innerHTML = m.renderQiMen(); },
   hecan: (m) => { const b = $('#hecan-body'); if (b) { b.innerHTML = m.renderHeCan(); m.initHeCan(b); } },
+  duopan: (m) => { const b = $('#duopan-body'); if (b) { b.innerHTML = m.renderDuoPan(); m.initDuoPan(b); } },
   astro: (m) => m.renderAstro(),
   vedic: (m) => m.renderVedic(),
   zhuyou: (m) => m.renderZhuyou(),
@@ -301,7 +304,7 @@ function switchView(name) {
 }
 
 const PANE_LABEL = {
-  bazi: '八字', meihua: '梅花', qimen: '奇门', hecan: '多盘合参', astro: '星盘', vedic: '印度占星',
+  bazi: '八字', meihua: '梅花', qimen: '奇门', hecan: '多盘合参', duopan: '多盘和参', astro: '星盘', vedic: '印度占星',
   zhuyou: '祝由', yangzhai: '阳宅', ziwei: '紫微', cards: '卡牌', sky: '星空', globe: '天球仪',
   mansion: '星官', daliuren: '大六壬', xiaoliuren: '小六壬', geomancy: '地占', tibetan: '藏占',
   tarot: '塔罗', pan: '六爻', liuyao: '六爻', history: '案例', ask: '问问', classic: '观心', cast: '起卦',

@@ -75,6 +75,10 @@ run_all() {
   # 以及旧版收藏（qintian.classic.fav）无损迁移为「留下」、旧键保留。
   step "遇见板块自测" node tools/test-classic-feed.mjs || return 1
 
+  # ---- 1d. 多盘和参纯函数与聚合自测 ----
+  # 两大模式、共识/分歧/加权、TRNG 优先与 crypto 拒绝采样、解盘包与历史。
+  step "多盘和参自测" node tools/test-hecan.mjs || return 1
+
   # ---- 2. vendor 产物是否与 liuyao-core/src 同步（防"src 改了 vendor 没重建"漂移） ----
   step "vendor 产物同步" node tools/build-vendor.mjs --check || return 1
 

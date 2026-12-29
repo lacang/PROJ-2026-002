@@ -367,6 +367,17 @@ export function xiaoLiuRenCopyText(at = nowDate(), geo = nowGeoArgs()) {
   ].join('\n');
 }
 
+/** 给多盘和参复用：落宫、三步与既有断语。不另起一套吉凶口径。 */
+export function xiaoLiuRenReading(pan) {
+  if (!pan || !pan.res) return null;
+  return {
+    gong: GONG[pan.res.c],
+    path: [GONG[pan.res.a], GONG[pan.res.b], GONG[pan.res.c]],
+    trend: readPath(pan.res),
+    verdict: verdictXl(pan.res),
+  };
+}
+
 // v121 复现码：小六壬「掌诀只按三数落宫，不含随机」，月日时由时刻定，故时刻即全部输入
 export function xiaoLiuRenCode() {
   const at = nowDate();
