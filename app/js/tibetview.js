@@ -9,6 +9,7 @@ import { $, escapeHtml, toast } from './state.js?v=137';
 import { guard } from './errors.js?v=137'; // 错误边界（P0-2）：渲染抛错不再白屏
 import { DICE_ORACLES, DICE_MISSING, DICE_SOURCE, diceGod } from './tibetdata_dice.js?v=137';
 import { COIN_MARKS, COIN_RULE, COIN_SOURCE, coinTonePair } from './tibetdata_coin.js?v=137';
+import { randomInt, auditBadgeHTML, getLastAudit, requestMotionPermission } from './trng.js?v=137';
 
 let inited = false;
 let mode = 'dice';        // 'dice' | 'coin'
@@ -17,8 +18,8 @@ let lastDice = null;       // 当前掷出的骰式 [a,b,c]
 let lastCoin = null;       // 当前铜钱两符号 [a,b]
 
 /* ============================ 工具 ============================ */
-const r4 = () => 1 + Math.floor(Math.random() * 4);
-const r8 = () => 1 + Math.floor(Math.random() * 8);
+const r4 = () => 1 + randomInt(4);
+const r8 = () => 1 + randomInt(8);
 const esc = escapeHtml;
 
 // 骰式 → 繇数组（重卦可能多条）
@@ -80,6 +81,7 @@ function renderDice() {
         <div class="tb-diceface">${lastDice.map(p => dieSvg(p, 56)).join('')}</div>
         <div class="dv-title">骰式 ${face}</div>
         <div class="dv-desc">此三骰组合在 IOL Tib J 740 手稿中<b>不载繇辞</b>（全卷 64 式缺 5 式：${DICE_MISSING.join('、')}）。这是手稿原貌，本典籍库不臆补。可再掷一次，或在下方查阅已有繇辞的骰式。</div>
+        ${auditBadgeHTML(getLastAudit())}
       </div>`;
     } else if (oracles) {
       const multi = oracles.length > 1;
@@ -89,6 +91,7 @@ function renderDice() {
       <div class="tb-result glass-card ${dirCls}">
         <div class="tb-diceface">${lastDice.map(p => dieSvg(p, 56)).join('')}</div>
         <div class="dv-title">骰式 ${face} · ${dir}${multi ? `　<span class="tb-multi">此式手稿载 ${oracles.length} 繇，并列如下、不作合一</span>` : ''}</div>
+        ${auditBadgeHTML(getLastAudit())}
       </div>
       <div class="tb-olist">${oracles.map(o => diceCard(o, false)).join('')}</div>`;
     }
@@ -154,6 +157,7 @@ function renderCoin() {
       <div class="dv-title">第 ${a * 8 + b - 8} 卦 · 总断倾向：${tone.zh}</div>
       <div class="dv-desc">上「${esc(ma.mean)}」、下「${esc(mb.mean)}」。此总断由两枚铜钱符号的古象倾向<b>机械合参</b>而成，仅示方向；原卷各门类细判多残缺，不臆补。</div>
       <div class="tb-coinnote">${esc(ma.zh)}：${esc(ma.note)}<br>${esc(mb.zh)}：${esc(mb.note)}</div>
+      ${auditBadgeHTML(getLastAudit())}
     </div>`;
   }
 
@@ -298,6 +302,7 @@ export function initTibetan() {
 
     const roll = e.target.closest('#tb-roll');
     if (roll) {
+      try { requestMotionPermission(); } catch { /* */ }
       lastDice = [r4(), r4(), r4()];
       paint();
       try { toast('已掷骰：' + lastDice.join('-')); } catch (_) {}
@@ -305,6 +310,7 @@ export function initTibetan() {
     }
     const coinroll = e.target.closest('#tb-coinroll');
     if (coinroll) {
+      try { requestMotionPermission(); } catch { /* */ }
       lastCoin = [r8(), r8()];
       paint();
       try { toast(`铜钱：${COIN_MARKS[lastCoin[0] - 1].mark} ＋ ${COIN_MARKS[lastCoin[1] - 1].mark}`); } catch (_) {}

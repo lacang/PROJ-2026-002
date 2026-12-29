@@ -11,6 +11,10 @@ export const CARDS_DISCLAIMER = '';
 /** 取 [0, max) 的加密安全随机整数（拒绝采样，消除取模偏差）；浏览器/Node 均可用 */
 export function secureRandomInt(max: number): number {
   if (!Number.isInteger(max) || max <= 0) throw new Error(`secureRandomInt 要求正整数，收到 ${max}`);
+  // 浏览器侧由 app/js/trng.js 挂上 QintianjianTRNG：优先走物理真随机混合引擎
+  const host = (typeof globalThis !== 'undefined'
+    && (globalThis as { QintianjianTRNG?: { randomInt?: (n: number) => number } }).QintianjianTRNG) || undefined;
+  if (host && typeof host.randomInt === 'function') return host.randomInt(max);
   const cryptoObj: Crypto | undefined =
     (typeof globalThis !== 'undefined' && (globalThis as { crypto?: Crypto }).crypto) || undefined;
   if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
@@ -20,8 +24,7 @@ export function secureRandomInt(max: number): number {
     do { cryptoObj.getRandomValues(buf); v = buf[0]; } while (v >= limit);
     return v % max;
   }
-  // 极端无 Web Crypto 环境的兜底（非加密安全，仅保证可用）
-  return Math.floor(Math.random() * max);
+  throw new Error('secureRandomInt 需要物理真随机源（QintianjianTRNG 或 crypto.getRandomValues），拒绝回退 Math.random');
 }
 
 /** Fisher-Yates 洗牌，返回新数组，不改入参 */

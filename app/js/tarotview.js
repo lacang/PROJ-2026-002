@@ -9,6 +9,7 @@ import { getDeck, listDecks, BUILTIN_SPREADS } from '../vendor/liuyao-core.js?v=
 import { rwsVal } from './tarotval_rws.js?v=137';
 import { ensureSolaBusca } from './tarotdeck-sb.js?v=137';
 import { ensureHistDecks } from './tarotdeck-hist.js?v=137';
+import { randomInt, shuffle, auditBadgeHTML, getLastAudit, requestMotionPermission } from './trng.js?v=137';
 ensureSolaBusca();
 ensureHistDecks();
 
@@ -107,30 +108,18 @@ let state = {
 
 
 // ---------- 洗牌（78 张，带随机正逆） ----------
-// v129：真随机。原先用 Math.random()（可预测的伪随机），抽牌等于自己给自己发牌。
-// 改用 crypto.getRandomValues —— 取的是操作系统熵池（含硬件中断噪声），
-// 再用「拒绝采样」消除取模偏差，保证 0..max-1 严格等概率。
+// 洗牌 / 正逆位 / 摆位微倾一律走纯物理真随机引擎（拒绝采样，无 Math.random 回退）
 function randBelow(max) {
   if (max <= 0) return 0;
-  const c = (typeof crypto !== 'undefined' && crypto.getRandomValues) ? crypto : null;
-  if (!c) return Math.floor(Math.random() * max);      // 极老环境兜底，正常走不到
-  const limit = Math.floor(0x100000000 / max) * max;   // 大于 limit 的样本一律重抽
-  const buf = new Uint32Array(1);
-  let v;
-  do { c.getRandomValues(buf); v = buf[0]; } while (v >= limit);
-  return v % max;
+  return randomInt(max);
 }
 
 function shuffled() {
+  try { requestMotionPermission(); } catch { /* */ }
   const dk = deck();
   const useRev = dk.allowsReversal ? state.useRev : false;
   const a = dk.cards.map(c => ({ id: c.id, rev: useRev && !!c.reversible && randBelow(2) === 1 }));
-  // Fisher–Yates，每一步都用 CSPRNG 取下标（不是先洗一次再固定顺序）
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = randBelow(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+  return shuffle(a);
 }
 
 // ---------- 倾向五档（传统倾向惯例表机械合参） ----------
@@ -465,7 +454,7 @@ function revealDone() {
   state.drawn = r.draw; state.revealing = null;
   tarotCode = tarotCodeText(state.drawn);
   toast('牌阵已成');
-  paintResult(resultWrap((state.question ? `<div class="tr-q">所问：${esc(state.question)}</div>` : '') + readResult(state.drawn).html));
+  paintResult(resultWrap((state.question ? `<div class="tr-q">所问：${esc(state.question)}</div>` : '') + readResult(state.drawn).html + auditBadgeHTML(getLastAudit())));
 }
 function revealClick(idx) {
   const r = state.revealing; if (!r || r.flips[idx]) return;
@@ -742,7 +731,7 @@ function rerender() {
   if (state.phase === 'shuffling') enterShuffling();
   else if (state.phase === 'table' && state.pickDeck) paintTable();
   else if (state.revealing) paintReveal();
-  else if (state.drawn) paintResult(resultWrap((state.question ? `<div class="tr-q">所问：${esc(state.question)}</div>` : '') + readResult(state.drawn).html));
+  else if (state.drawn) paintResult(resultWrap((state.question ? `<div class="tr-q">所问：${esc(state.question)}</div>` : '') + readResult(state.drawn).html + auditBadgeHTML(getLastAudit())));
 }
 
 // v109 首次切到塔罗视图：直接落座牌桌（无已开结果/未在特殊页时）。
@@ -753,7 +742,7 @@ export function mountTarot() {
     rerender(); return;
   }
   if (state.drawn) {
-    paintResult(resultWrap((state.question ? `<div class="tr-q">所问：${esc(state.question)}</div>` : '') + readResult(state.drawn).html));
+    paintResult(resultWrap((state.question ? `<div class="tr-q">所问：${esc(state.question)}</div>` : '') + readResult(state.drawn).html + auditBadgeHTML(getLastAudit())));
     return;
   }
   paintSetup();          // v129：不再直接落座牌桌，先选牌阵与牌组
@@ -979,7 +968,7 @@ function bindTable() {
       state.drawn = draw;
       tarotCode = tarotCodeText(draw);
       toast('牌阵已成');
-      paintResult(resultWrap((state.question ? `<div class="tr-q">所问：${esc(state.question)}</div>` : '') + readResult(draw).html));
+      paintResult(resultWrap((state.question ? `<div class="tr-q">所问：${esc(state.question)}</div>` : '') + readResult(draw).html + auditBadgeHTML(getLastAudit())));
     }
   });
   state.tableUnbind = () => {
@@ -1118,7 +1107,7 @@ function paintSetup() {
           ? `<button type="button" id="tr-rev-setup" class="tr-revtoggle ${state.useRev ? 'on' : ''}">逆位 ${state.useRev ? '开' : '关'}</button>`
           : '<span class="tr-revoff">此牌组无逆位</span>'}
       </div>
-      <p class="tr-su-note">洗牌用的是浏览器 CSPRNG（操作系统熵池），不是 Math.random。</p>
+      <p class="tr-su-note">洗牌走纯物理真随机（量子/自然噪声优先，离线则本地硬件熵 + 交互熵），拒绝采样无偏。</p>
     </section>
     <div class="tr-su-foot">
       <button class="tr-su-go" id="tr-go-table" type="button">洗牌开牌 →</button>

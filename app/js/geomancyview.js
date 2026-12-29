@@ -12,6 +12,7 @@
 //    现代整理本仅作编排参考。不拿现代流行网站规则冒充古原典。
 import { $, escapeHtml, toast } from './state.js?v=137';
 import { guard } from './errors.js?v=137'; // 错误边界（P0-2）：渲染抛错不再白屏
+import { randomInt, auditBadgeHTML, getLastAudit, requestMotionPermission } from './trng.js?v=137';
 
 /* ============================ 16 符数据 ============================
  * rows = [火, 风, 水, 土]，自上而下；1=单点(奇/阳)，2=双点(偶/阴)。
@@ -124,19 +125,9 @@ const HOUSES = [
 /* ============================ 起卦算法 ============================ */
 function randRows() {
   // 古法：随手撒一行点（通常≥12 个），不预数；二二数尽，余一单则单点、尽则双点。
-  // 每行点数取 12..27 的随机整数，奇偶即得单/双点。用 crypto 强化随机性（不可用时退回 Math.random）。
-  const n = 12 + Math.floor(rand() * 16);
+  // 每行点数取 12..27 的随机整数，奇偶即得单/双点。一律走纯物理真随机引擎。
+  const n = 12 + randomInt(16);
   return n % 2 === 1 ? 1 : 2;
-}
-function rand() {
-  try {
-    if (globalThis.crypto && globalThis.crypto.getRandomValues) {
-      const a = new Uint32Array(1);
-      globalThis.crypto.getRandomValues(a);
-      return a[0] / 4294967296;
-    }
-  } catch (_) { /* 桩环境无 crypto */ }
-  return Math.random();
 }
 // 行值：单点=1(bit1)、双点=2(bit0)；土行为最低位（Unicode L2/23-218 码位口径）
 function rowsValue(rows) {
@@ -169,6 +160,7 @@ function chartFromMothers(mothers) {
 }
 
 export function castGeomancy() {
+  try { requestMotionPermission(); } catch { /* */ }
   for (let attempt = 0; attempt < 64; attempt++) {
     // 4 母：每母由 4 随机行（火风水土）组成
     const mothers = [0, 1, 2, 3].map(() => [randRows(), randRows(), randRows(), randRows()]);
@@ -315,6 +307,7 @@ function __renderGeomancy() {
       ${rubeusWarn}
       <div class="gm-reasons">${reasons}</div>
       <div class="gm-foot">综合倾向由「法官＋所问第${qHouse}宫＋命宫＋左右证人」的吉凶按古法机械合参（合参分 ${dir.score}），只给方向、不是命定；点任一符可看其星曜属性与原典象征。</div>
+      ${auditBadgeHTML(getLastAudit())}
     </div>
 
     <div class="gm-section glass-card">

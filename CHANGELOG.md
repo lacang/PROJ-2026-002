@@ -12,6 +12,16 @@
 
 ---
 
+## 未发版：纯物理真随机系统（TRNG）
+
+- **触发**：主人要求全站随机抽选改走纯物理真随机，消灭 `Math.random()` / 伪随机兜底。
+- **引擎**：新增 `app/js/trng.js`，全局接口 `window.QintianjianTRNG`。在线优先 ANU 量子源，失败则 RANDOM.ORG 大气噪声；离线/超时无缝降级为 `crypto.getRandomValues` + DeviceMotion 低位噪声 + 指针/触摸时序，SHA-256 混合。原生钩子 `window.__QINTIANJIAN_NATIVE_TRNG__` 可注入 Secure Enclave 字节。区间整数/掷硬币/Fisher–Yates 一律拒绝采样。
+- **替换**：六爻摇铜钱、塔罗/卡牌洗牌与正逆位、地占撒点、藏占掷骰/掷钱、卡牌引擎 `secureRandomInt`、案例编号、星官视觉抖动。观心/天机等确定性种子机制保持原样（同输入同结果）。
+- **审计 UI**：起卦/抽牌结果展示熵源标签、时间戳与摘要前缀。
+- **验证**：`node tools/scan-no-math-random.mjs`、`node tools/test-trng.mjs`；并入 `gates.sh` 与 CI 静态作业。
+
+---
+
 ## v137：全量审计与优化 · 2026-12-19（已发版）
 
 - **触发**：主人要求对钦天监做一次完整审计并优化。审计由多路并行子智能体完成（5 路审计 + 多路内核/前端/门禁修复 + 交叉复核）；详细报告在 `audit/`。

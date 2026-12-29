@@ -161,6 +161,9 @@ body{
   to{transform:rotateY(var(--st,720deg))}
 }}
 .coin-result{text-align:center;font-size:14.5px;color:var(--gold);letter-spacing:3px;min-height:22px;margin-bottom:8px}
+.trng-audit,.trng-audit-wrap .trng-audit{margin:8px 0 0;padding:0 52px 10px;font-size:11px;line-height:1.55;color:var(--ink-faint);letter-spacing:.02em;text-align:center;word-break:break-all}
+.trng-audit-wrap{min-height:0}
+.tr-result .trng-audit{padding-bottom:64px}
 .yao-stack{display:flex;flex-direction:column-reverse;gap:9px;align-items:center;margin:14px 0 18px}
 .yao-row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink-faint);width:200px}
 .yao-row .pos{width:34px}

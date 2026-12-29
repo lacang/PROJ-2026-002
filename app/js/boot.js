@@ -11,6 +11,7 @@
    「哪个文件失败」全屏告诉用户，并给「刷新重试」。
    ========================================================================== */
 import { installGlobalErrorHooks, fatalPanel } from './errors.js?v=137';
+import './trng.js?v=137';
 
 installGlobalErrorHooks();
 
