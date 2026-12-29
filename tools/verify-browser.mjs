@@ -73,6 +73,7 @@ const PAGES = [
   { id: 'daliuren', name: '大六壬', enter: 'card:daliuren', sel: '#daliuren-body', min: 40 },
   { id: 'xiaoliuren', name: '小六壬', enter: 'card:xiaoliuren', sel: '#xiaoliuren-body', min: 40 },
   { id: 'vedic', name: '吠陀', enter: 'card:vedic', sel: '#vedic-body', min: 40 },
+  { id: 'duopan', name: '多盘和参', enter: 'open:duopan', sel: '#duopan-body', min: 40 },
   { id: 'pan', name: '六爻排盘', enter: 'tianji', sel: '#pan-body', min: 250 },
 ];
 
@@ -187,6 +188,16 @@ try {
       if (page.enter.startsWith('tab:')) {
         const r = await tabClick(page.enter.slice(4));
         return r.value === 'ok' ? 'ok' : String(r.value || r.error);
+      }
+      if (page.enter.startsWith('open:')) {
+        const home = await tabClick('home');
+        if (home.value !== 'ok') return 'no-home-tab';
+        await sleep(250);
+        const id = page.enter.slice(5);
+        return clickRetry(
+          `(() => { const b = document.querySelector('[data-open=${JSON.stringify(id)}]'); if (!b) return 'no-open'; b.click(); return 'ok'; })()`,
+          'no-open',
+        );
       }
       if (page.enter === 'detail') {
         const tc = await tabClick('classic');

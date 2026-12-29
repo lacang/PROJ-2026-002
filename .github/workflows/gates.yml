@@ -51,6 +51,9 @@ jobs:
       - name: 遇见板块自测
         run: node tools/test-classic-feed.mjs
 
+      - name: 多盘和参自测
+        run: node tools/test-hecan.mjs
+
   core:
     name: 六爻核心单测 + vendor 同步
     runs-on: ubuntu-latest
