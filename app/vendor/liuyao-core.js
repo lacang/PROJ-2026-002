@@ -48833,6 +48833,8 @@ var CARDS_GENERATOR = "liuyao-core/cards";
 var CARDS_DISCLAIMER = "";
 function secureRandomInt(max) {
   if (!Number.isInteger(max) || max <= 0) throw new Error(`secureRandomInt \u8981\u6C42\u6B63\u6574\u6570\uFF0C\u6536\u5230 ${max}`);
+  const host = typeof globalThis !== "undefined" && globalThis.QintianjianTRNG || void 0;
+  if (host && typeof host.randomInt === "function") return host.randomInt(max);
   const cryptoObj = typeof globalThis !== "undefined" && globalThis.crypto || void 0;
   if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
     const limit = Math.floor(4294967295 / max) * max;
@@ -48844,7 +48846,7 @@ function secureRandomInt(max) {
     } while (v >= limit);
     return v % max;
   }
-  return Math.floor(Math.random() * max);
+  throw new Error("secureRandomInt \u9700\u8981\u7269\u7406\u771F\u968F\u673A\u6E90\uFF08QintianjianTRNG \u6216 crypto.getRandomValues\uFF09\uFF0C\u62D2\u7EDD\u56DE\u9000 Math.random");
 }
 function shuffle(items) {
   const a = items.slice();

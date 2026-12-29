@@ -6,6 +6,7 @@ import * as THREE from '../vendor/three/three.module.js?v=137';
 import { shouyeTianxiang, MANSIONS } from '../vendor/liuyao-core.js?v=137';
 import { siyuLongitudes, solarParams } from './solartime.js?v=137';
 import { STARS3 } from './stars.js?v=137';
+import { visualFloat } from './trng.js?v=137';
 
 const R = 10;
 const D2R = Math.PI / 180;
@@ -122,7 +123,7 @@ function buildStars() {
     c.setHSL(hue, sat, Math.max(0.6, light));
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     sz[i] = mag <= 0 ? 6 : mag <= 1 ? 4.6 : mag <= 2 ? 3.4 : 2.4;
-    tw[i] = Math.random() * 6.2832;
+    tw[i] = visualFloat() * 6.2832;
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -190,12 +191,12 @@ function buildDeepField() {
   const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), sz = new Float32Array(n);
   const c = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, rr = 46 + Math.random() * 22;
+    const u = visualFloat() * 2 - 1, th = visualFloat() * Math.PI * 2, rr = 46 + visualFloat() * 22;
     const s0 = Math.sqrt(1 - u * u);
     pos[i * 3] = rr * s0 * Math.cos(th); pos[i * 3 + 1] = rr * u; pos[i * 3 + 2] = rr * s0 * Math.sin(th);
-    c.setHSL(0.58 + Math.random() * 0.06, 0.25, 0.5 + Math.random() * 0.3);
+    c.setHSL(0.58 + visualFloat() * 0.06, 0.25, 0.5 + visualFloat() * 0.3);
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-    sz[i] = Math.random() < 0.92 ? 1.1 : 2;
+    sz[i] = visualFloat() < 0.92 ? 1.1 : 2;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));

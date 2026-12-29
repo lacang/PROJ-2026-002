@@ -75,7 +75,11 @@ run_all() {
   # 以及旧版收藏（qintian.classic.fav）无损迁移为「留下」、旧键保留。
   step "遇见板块自测" node tools/test-classic-feed.mjs || return 1
 
-  # ---- 1d. 多盘和参纯函数与聚合自测 ----
+  # ---- 1d. 业务随机抽选零 Math.random + 物理真随机引擎 ----
+  step "业务随机零 Math.random 扫描" node tools/scan-no-math-random.mjs || return 1
+  step "物理真随机引擎自测" node tools/test-trng.mjs || return 1
+
+  # ---- 1e. 多盘和参纯函数与聚合自测 ----
   # 两大模式、共识/分歧/加权、TRNG 优先与 crypto 拒绝采样、解盘包与历史。
   step "多盘和参自测" node tools/test-hecan.mjs || return 1
 

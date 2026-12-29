@@ -6,6 +6,7 @@ import { ziMode } from './zischool.js?v=137';
 import { timeBasis } from './timebasis.js?v=137';
 import { getPlace, isPlaceSet, refreshLocatedPlace } from './geo.js?v=137';
 import { openPlacePicker } from './placeui.js?v=137';
+import { tossCoins, getLastAudit, auditBadgeHTML, requestMotionPermission } from './trng.js?v=137';
 
 let coinTosses = []; // 6 轮
 let manualYaos = defaultManual();
@@ -232,7 +233,12 @@ function syncTianjiTime() {
 // ---------- 摇铜钱 ----------
 
 function randCoins() {
-  return [0, 1, 2].map(() => (Math.random() < 0.5 ? 0 : 1));
+  return tossCoins(3);
+}
+
+function paintCoinAudit() {
+  const el = $('#coin-trng-audit');
+  if (el) el.innerHTML = auditBadgeHTML(getLastAudit());
 }
 
 function tossName(backs) {
@@ -244,6 +250,7 @@ function tossName(backs) {
 
 function doToss(onCast) {
   if (coinTosses.length >= 6) return;
+  try { requestMotionPermission(); } catch { /* 无传感器权限接口则继续用硬件熵 */ }
   const coins = randCoins();
   const backs = coins[0] + coins[1] + coins[2];
   // 动画：三枚错峰抛起、空中翻转，落定后再亮出正/背面
@@ -265,6 +272,7 @@ function doToss(onCast) {
     setTimeout(() => { el.classList.remove('rolling'); }, 900 + i * 90);
   });
   $('#coin-result').textContent = tossName(backs);
+  paintCoinAudit();
   coinTosses.push(coins);
   renderCoinStack();
 
@@ -288,6 +296,8 @@ function coinHTML() {
 function renderCoinStage() {
   $$('#coins-stage .coin').forEach((el) => { el.classList.remove('tail', 'rolling'); el.innerHTML = coinHTML(); });
   $('#coin-result').textContent = '';
+  const auditEl = $('#coin-trng-audit');
+  if (auditEl) auditEl.innerHTML = '';
   $('#btn-toss').textContent = '摇第 1 轮';
   renderCoinStack();
 }

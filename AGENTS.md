@@ -39,6 +39,7 @@
 | `app/js/state.js` | 全局状态、localStorage、出生配置、排盘时刻覆盖 |
 | `app/js/ritual.js` | 起盘仪式三幕式（门 → 起 → 排），`RITUAL_PAGES`/`GATES` |
 | `app/js/cast.js` | 起卦输入、真太阳时开关（唯一口径 `cfg.trueSolarTime`；`apparentSolarTime` 仅作复现码兼容镜像） |
+| `app/js/trng.js` | 纯物理真随机引擎：`window.QintianjianTRNG`；在线量子/自然噪声预取 + 本地硬件/传感器/交互熵混合；原生钩子 `window.__QINTIANJIAN_NATIVE_TRNG__`；业务抽选禁止 `Math.random()` |
 | `app/js/solartime.js` | 真太阳时/均时差/日出日落/**行星时**（纯本地 NOAA 算法） |
 | `app/js/geo.js` | **地点中心唯一真相源**：当前观测地（default/locate/manual）、拼音搜城市、定位反查 |
 | `app/js/citydata.js` | 离线城市库 `{n,py,ini,lat,lon,prov}`（363 城，纯本地无网络） |
@@ -201,7 +202,8 @@ git clone --filter=blob:none https://github.com/lacang/PROJ-2026-002.git
 | 1 | 静态 ESM 模块图 `check-modules.mjs` | 重复顶层声明、import 断链、具名导入不存在（v121 事故类型） |
 | 2 | 经典板块纯函数自测 `test-classic.mjs` | 抽取确定性、关系展示权限、标签与关系结构约束 |
 | 3 | 遇见板块纯函数自测 `test-classic-feed.mjs` | 跨群队列、耗尽不回绕、旧收藏迁移 |
-| 3b | 多盘和参自测 `test-hecan.mjs` | 两大模式聚合、共识/分歧/加权、TRNG 与 crypto 兜底、解盘包、历史 |
+| 3b | 业务随机零 Math.random `scan-no-math-random.mjs` + 物理真随机引擎 `test-trng.mjs` | 抽选回退伪随机、拒绝采样偏差、离线降级失败 |
+| 3c | 多盘和参自测 `test-hecan.mjs` | 两大模式聚合、共识/分歧/加权、TRNG 与 crypto 兜底、解盘包、历史 |
 | 4 | vendor 产物同步 `build-vendor.mjs --check` | 改了 `liuyao-core/src` 忘了重建 `app/vendor/liuyao-core.js` |
 | 5 | 六爻核心正式测试 `test-core.sh` | Vitest 全量（2026-12-19 基线 34 文件 / 631 用例） |
 | 6 | 真实浏览器**逐页**巡检 `verify-browser.mjs` | 静态全绿但整站/某一页不启动、运行时异常、资源缺失、二次进入空白、版本号不自洽 |

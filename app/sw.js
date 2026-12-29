@@ -33,6 +33,7 @@ const ASSETS = [
   './js/panview.js?v=137',
   './js/interact.js?v=137',
   './js/cast.js?v=137',
+  './js/trng.js?v=137',
   './js/sharecode.js?v=137',
   './js/force-refresh.js?v=137',
   './js/tipview.js?v=137',

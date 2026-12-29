@@ -9,6 +9,7 @@ import {
 import { $ } from './state.js?v=137';
 import { guard } from './errors.js?v=137'; // 错误边界（P0-2）：渲染抛错不再白屏
 import { guideHTML, T } from './tipview.js?v=137';
+import { shuffle, tossCoin, visualFloat, auditBadgeHTML, getLastAudit, requestMotionPermission } from './trng.js?v=137';
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
@@ -62,16 +63,11 @@ function saveFree() {
 function clearFree() { try { localStorage.removeItem(FREE_KEY); } catch { /* */ } }
 
 function shuffleOrder() {
+  try { requestMotionPermission(); } catch { /* */ }
   const n = deck().cards.length;
-  const idx = Array.from({ length: n }, (_, i) => i);
-  const rnd = (k) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % k; };
-  for (let i = n - 1; i > 0; i--) {
-    const j = rnd(i + 1);
-    [idx[i], idx[j]] = [idx[j], idx[i]];
-  }
-  return idx;
+  return shuffle(Array.from({ length: n }, (_, i) => i));
 }
-function secureBit() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % 2; }
+function secureBit() { return tossCoin(); }
 
 function enterSpread(s) {
   spread = s;
@@ -293,6 +289,7 @@ function overlayHtml() {
   let inner = '';
   if (ritual === 'intro' || ritual === 'shuffling') inner += pileHtml();
   if (ritual === 'fan') inner += fanHtml();
+  if (ritual === 'done' || ritual === 'fan') inner += auditBadgeHTML(getLastAudit());
   if (ritual !== 'fan') {
     let hint;
     if (ritual === 'done') hint = '牌已落位 · 点任意牌查看牌义与典籍原文';
@@ -348,9 +345,9 @@ function startShuffle() {
   if (pile) {
     pile.querySelectorAll('.cd-pile-card').forEach((c) => {
       const i = Number(c.dataset.i || 0);
-      c.style.setProperty('--sx', `${(Math.random() - 0.5) * 220}px`);
-      c.style.setProperty('--sy', `${-20 - Math.random() * 70}px`);
-      c.style.setProperty('--sr', `${(Math.random() - 0.5) * 60}deg`);
+      c.style.setProperty('--sx', `${(visualFloat() - 0.5) * 220}px`);
+      c.style.setProperty('--sy', `${-20 - visualFloat() * 70}px`);
+      c.style.setProperty('--sr', `${(visualFloat() - 0.5) * 60}deg`);
       setTimeout(() => c.classList.add('shuffling'), i * 22);
     });
   }

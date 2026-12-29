@@ -1,3 +1,4 @@
+import './trng.js?v=137';
 // 案例库：全盘面统一留档（自动保存 + 星标留存 + 超额顶掉），纯 localStorage。
 // 设计：案例只存「复现码 + 元信息快照」，复现统一走 sharecode 解码，不存整盘对象。
 //   - 每一卦 / 每一盘排出来即自动入库；
@@ -94,7 +95,18 @@ function persistInfo(list) {
 }
 
 function newId() {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const trng = globalThis.QintianjianTRNG;
+  if (trng && typeof trng.randomBytes === 'function') {
+    const b = trng.randomBytes(4);
+    return Date.now().toString(36) + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').slice(0, 7);
+  }
+  const c = globalThis.crypto;
+  if (c && typeof c.getRandomValues === 'function') {
+    const a = new Uint32Array(1);
+    c.getRandomValues(a);
+    return Date.now().toString(36) + a[0].toString(36).slice(0, 7);
+  }
+  throw new Error('案例编号需要物理真随机源，拒绝回退 Math.random');
 }
 
 /**
