@@ -7,18 +7,18 @@
 
 import {
   meiHuaByTime, paiQiMen, resolvePaipanTime, paipan, castCoins, analyzeNajia, getDeck,
-} from '../../vendor/liuyao-core.js?v=137';
-import { judgeMeiHua } from '../verdicts.js?v=137';
-import { nowGeoArgs, panTimeArgs, cfg } from '../state.js?v=137';
-import { xiaoLiuRenPan, xiaoLiuRenReading } from '../xiaoliurenview.js?v=137';
-import { qiKe, daLiuRenVerdict } from '../daliurenview.js?v=137';
-import { geomancyFromMothers } from '../geomancyview.js?v=137';
-import { DICE_ORACLES, DICE_MISSING } from '../tibetdata_dice.js?v=137';
-import { rwsVal } from '../tarotval_rws.js?v=137';
-import { stanceOf, synthesize, OMEN_DIMS, TIME_CLUSTER } from './consensus.js?v=137';
-import { domainOf, domainByName } from './intent.js?v=137';
-import { buildReading } from './reading.js?v=137';
-import { coinToss, randomInt, shuffle, trngSource } from './trng.js?v=137';
+} from '../../vendor/liuyao-core.js?v=139';
+import { judgeMeiHua } from '../verdicts.js?v=139';
+import { nowGeoArgs, panTimeArgs, cfg } from '../state.js?v=139';
+import { xiaoLiuRenPan, xiaoLiuRenReading } from '../xiaoliurenview.js?v=139';
+import { qiKe, daLiuRenVerdict } from '../daliurenview.js?v=139';
+import { geomancyFromMothers } from '../geomancyview.js?v=139';
+import { DICE_ORACLES, DICE_MISSING } from '../tibetdata_dice.js?v=139';
+import { rwsVal } from '../tarotval_rws.js?v=139';
+import { stanceOf, synthesize, OMEN_DIMS, TIME_CLUSTER, RULE_VERSION } from './consensus.js?v=139';
+import { domainOf, domainByName } from './intent.js?v=139';
+import { buildReading } from './reading.js?v=139';
+import { coinToss, randomInt, shuffle, trngSource } from './trng.js?v=139';
 
 export { domainOf };
 
@@ -217,11 +217,11 @@ function daliurenJudge(pan, topic) {
   const last = pan.chuan && pan.chuan[2];
   const timing = last && last.kong ? -1 : 0;
   const obstacle = has('官鬼') && topic.domain !== '事业' ? -1 : (s < 0 ? -1 : 0);
-  const action = outcome >= 1 ? 1 : outcome <= -1 ? -1 : 0;
+  const action = null; // 课体成败分不能冒充独立行动规则
   return {
     inconclusive: false, level: outcome, notes,
     dims: { outcome, obstacle, action, timing },
-    rhythm: base.rhythm, advice: base.level && base.level.d,
+    rhythm: base.rhythm, advice: '',
   };
 }
 
@@ -311,9 +311,11 @@ function geomancyMothers(root) {
   }));
 }
 
-function castGeomancyTrng(root) {
+function castGeomancyTrng(root, draws) {
   for (let i = 0; i < 64; i += 1) {
-    const chart = geomancyFromMothers(geomancyMothers(root));
+    const mothers = geomancyMothers(root);
+    draws.attempts.push(mothers);
+    const chart = geomancyFromMothers(mothers);
     if (chart) return chart;
   }
   throw new Error('地占：无法生成合法法官');
@@ -330,9 +332,11 @@ function drawTarot(root) {
   }));
 }
 
-function castLiuyao(question, at, geo, gender, root) {
+function castLiuyao(question, at, geo, gender, root, draws) {
   const tosses = [0, 1, 2, 3, 4, 5].map(() => coinToss(root));
+  draws.tosses = tosses;
   const cast = castCoins(tosses);
+  draws.yaoValues = cast.yaoValues;
   const args = panTimeArgs(at, geo);
   const pan = paipan({
     ...args,
@@ -362,19 +366,21 @@ function xiaoliurenJudge(reading, topic) {
 
 export function runOmenHeCan({ question, at, geo, gender, root, domainOverride } = {}) {
   const q = String(question || '').trim();
-  if (q.length < 2) throw new Error('请先写下所问之事');
-  const when = at instanceof Date ? at : new Date(at || Date.now());
+  if (q.length < 2) { const err=new Error('请先写下所问之事'); err.field='q'; throw err; }
+  const when = at instanceof Date ? new Date(at.getTime()) : new Date(at ?? Date.now());
   if (Number.isNaN(when.getTime())) throw new Error('占问时刻无法识别');
   const place = geo || nowGeoArgs();
   const sex = gender === '女' ? '女' : (cfg.gender === '女' ? '女' : '男');
   const rngRoot = root || globalThis;
   const topic = domainOverride ? { ...domainByName(domainOverride), ...domainOf(q, domainOverride) } : domainOf(q);
+  if (topic.compound && topic.auto) { const err=new Error('问题包含多个领域，请先在领域选择器确认主领域，或拆题'); err.field='domain'; throw err; }
   const charts = [];
+  const draws = {liuyao:{},tarot:[],geomancy:{attempts:[]},tibet:[]};
   const timing = [];
   const roles = rolesFor(topic.kind);
 
   try {
-    const { tosses, cast, pan } = castLiuyao(q, when, place, sex, rngRoot);
+    const { tosses, cast, pan } = castLiuyao(q, when, place, sex, rngRoot, draws.liuyao);
     const analysis = analyzeNajia(pan, {
       monthZhi: pan.siZhu.monthGanZhi[1],
       dayZhi: pan.siZhu.dayGanZhi[1],
@@ -455,11 +461,11 @@ export function runOmenHeCan({ question, at, geo, gender, root, domainOverride }
           dims: {
             outcome: level,
             obstacle: level <= -1 ? -1 : 0,
-            action: level >= 1 ? 1 : level <= -1 ? -1 : 0,
+            action: null, // 体用趋势未提供独立行动档位
             timing: mh.movingPosition ? 0 : null,
           },
           timing: v.timing || '梅花应期多看卦气与动爻所属之数。',
-          advice: v.takeaway || '',
+          advice: '', // 仅保留趋势与事实，不把趋势复制为行动
           source: '《梅花易数·体用总诀》；judgeMeiHua',
           role: roles.meihua,
         },
@@ -513,6 +519,7 @@ export function runOmenHeCan({ question, at, geo, gender, root, domainOverride }
 
   try {
     const cards = drawTarot(rngRoot);
+    draws.tarot = cards.map(c=>({id:c.id,rev:c.rev}));
     const judged = tarotJudge(cards);
     const labels = ['过去', '现在', '未来'];
     charts.push(signal(
@@ -530,7 +537,7 @@ export function runOmenHeCan({ question, at, geo, gender, root, domainOverride }
   } catch (e) { charts.push(failChart('tarot', '塔罗', e)); }
 
   try {
-    const chart = castGeomancyTrng(rngRoot);
+    const chart = castGeomancyTrng(rngRoot, draws.geomancy);
     const judged = geomancyJudge(chart, topic);
     if (judged.inconclusive) {
       charts.push(silentChart('geomancy', '地占', judged.reason, 'ʿIlm al-raml'));
@@ -557,6 +564,7 @@ export function runOmenHeCan({ question, at, geo, gender, root, domainOverride }
 
   try {
     const dice = [1 + randomInt(4, rngRoot), 1 + randomInt(4, rngRoot), 1 + randomInt(4, rngRoot)];
+    draws.tibet = dice;
     const face = dice.join('-');
     const missing = DICE_MISSING.includes(face);
     const oracles = DICE_ORACLES.filter((o) => o[0] === face);
@@ -584,18 +592,23 @@ export function runOmenHeCan({ question, at, geo, gender, root, domainOverride }
   const synthesis = synthesize(charts, { weights, dimensions: OMEN_DIMS, clusters: OMEN_CLUSTERS });
   const result = {
     mode: 'omen',
+    ruleVersion: RULE_VERSION,
     input: {
       question: q,
       at: when.toISOString(),
       local: `${when.getFullYear()}-${when.getMonth() + 1}-${when.getDate()} ${when.getHours()}:${String(when.getMinutes()).padStart(2, '0')}`,
       place: place.place || place.city || '',
       gender: sex,
+      geo: {city: place.city || '', place: place.place || '', longitude: place.longitude ?? place.lonEast ?? null, latitude: place.latitude ?? place.lat ?? null},
+      timeBasis: {trueSolarTime: panTimeArgs(when, place).trueSolarTime, lateZiMode: panTimeArgs(when, place).lateZiMode},
+      intentLimits: {domains: topic.domains, compound: topic.compound, option: topic.option, note: topic.note},
       domain: topic.domain,
       domainId: topic.id,
       intentPhrase: topic.phrase || '',
       intentKind: topic.kind,
     },
     trng: trngSource(rngRoot),
+    draws,
     charts,
     synthesis,
     roles,
@@ -609,7 +622,9 @@ export function runOmenHeCan({ question, at, geo, gender, root, domainOverride }
   }
   const silent = charts.filter((c) => c.inconclusive);
   if (silent.length) result.warnings.push(`${silent.map((c) => c.name).join('、')} 无结论，已排除出投票。`);
-  result.advice = [result.reading.action];
-  charts.filter((c) => c.advice && !c.inconclusive).forEach((c) => result.advice.push(`${c.name}：${c.advice}`));
+  if (topic.option || topic.compound) result.warnings.push(topic.note);
+  if (topic.option) charts.forEach(c => { c.advice=''; });
+  result.advice = topic.option ? [topic.note] : [result.reading.action];
+  if (!topic.option) charts.filter((c) => c.advice && !c.inconclusive).forEach((c) => result.advice.push(`${c.name}：${c.advice}`));
   return result;
 }

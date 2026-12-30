@@ -20,8 +20,9 @@ function isRecord(x) {
   return x && typeof x === 'object' && !Array.isArray(x)
     && typeof x.id === 'string' && x.id
     && (x.mode === 'natal' || x.mode === 'omen')
-    && typeof x.at === 'number'
-    && x.result && typeof x.result === 'object';
+    && Number.isFinite(x.at)
+    && x.result && typeof x.result === 'object' && x.result.mode === x.mode
+    && Array.isArray(x.result.charts);
 }
 
 function readAll(root) {
