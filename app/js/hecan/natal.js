@@ -12,7 +12,7 @@ import {
 import { paiBaziZi } from '../zischool.js?v=137';
 import { judgeBazi, judgeZiwei, judgeAstro } from '../verdicts.js?v=137';
 import { BIRTH, birthArgs } from '../state.js?v=137';
-import { stanceOf, synthesize } from './consensus.js?v=137';
+import { isLevel, LEVEL_ZH, stanceOf, synthesize } from './consensus.js?v=137';
 
 export const NATAL_TOPICS = [
   { id: 'career', name: '事业' },
@@ -66,34 +66,74 @@ export function natalBirthFromState() {
     gender: a.gender || BIRTH.gender,
     longitude: a.longitude ?? a.lonEast ?? BIRTH.longitude,
     latitude: a.latitude ?? a.lat ?? BIRTH.latitude,
-    city: a.city || BIRTH.city,
-    place: a.place || BIRTH.place,
+    city: a.city || a.place || '',
+    place: a.place || a.city || '',
+    person: a.person || '已保存出生配置',
+    ...(Number.isFinite(a.utcOffsetHours) ? { utcOffsetHours: a.utcOffsetHours } : {}),
     trueSolarTime: a.trueSolarTime,
     lateZiMode: a.lateZiMode,
   };
 }
 
+function inputError(field, message) {
+  const e = new Error(message); e.field = field; return e;
+}
+
 export function normalizeBirth(raw) {
   const b = raw && typeof raw === 'object' ? raw : {};
-  const year = Number(b.year);
-  const month = Number(b.month);
-  const day = Number(b.day);
-  const hour = Number(b.hour);
-  const minute = Number(b.minute || 0);
-  if (![year, month, day, hour, minute].every(Number.isFinite)) {
-    throw new Error('出生时间不完整');
+  const requiredNumber = (key, val, min, max, integer = false) => {
+    if (val == null || (typeof val === 'string' && !val.trim())
+        || !['number', 'string'].includes(typeof val)) throw inputError(key, '请填写' + ({year:'出生年',month:'出生月',day:'出生日',hour:'出生小时',minute:'出生分钟',longitude:'经度',latitude:'纬度'}[key] || key));
+    const v = Number(val);
+    if (!Number.isFinite(v) || (integer && !Number.isInteger(v)) || v < min || v > max) {
+      throw inputError(key, '数值超出有效范围：' + key);
+    }
+    return v;
+  };
+  const year = requiredNumber('year', b.year, 1, 9999, true);
+  const month = requiredNumber('month', b.month, 1, 12, true);
+  const day = requiredNumber('day', b.day, 1, 31, true);
+  const hour = requiredNumber('hour', b.hour, 0, 23, true);
+  const minute = requiredNumber('minute', b.minute, 0, 59, true);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    throw inputError('day', '出生日期不存在，请检查年月日');
   }
-  const gender = b.gender === '女' ? '女' : '男';
-  const longitude = Number(b.longitude ?? b.lonEast ?? BIRTH.longitude);
-  const latitude = Number(b.latitude ?? b.lat ?? BIRTH.latitude);
+  if (b.gender !== '女' && b.gender !== '男') throw inputError('gender','请选择性别');
+  const gender = b.gender;
+  const longitude = requiredNumber('longitude', b.longitude ?? b.lonEast, -180, 180);
+  const latitude = requiredNumber('latitude', b.latitude ?? b.lat, -90, 90);
+  const city = String(b.city || b.place || '').trim();
+  const place = String(b.place || b.city || '').trim();
+  if (!city || !place) throw inputError('place', '请填写出生地，不默认使用其他人的地点');
+  const person = String(b.person || '未命名人物').trim();
+  const offset = b.utcOffsetHours;
+  if (offset != null && (offset === '' || !Number.isFinite(Number(offset)) || Number(offset) < -14 || Number(offset) > 14)) {
+    throw inputError('utcOffsetHours', '时区偏移无效');
+  }
   return {
     year, month, day, hour, minute, gender, longitude, latitude,
     lonEast: longitude, lat: latitude,
-    city: b.city || BIRTH.city,
-    place: b.place || BIRTH.place,
+    city, place, person,
+    ...(offset != null ? { utcOffsetHours: Number(offset) } : {}),
     trueSolarTime: b.trueSolarTime !== false,
     lateZiMode: b.lateZiMode === '00' ? '00' : '23',
   };
+}
+
+export function ageYears(birth, asOf) {
+  let age = asOf.getFullYear() - birth.year;
+  const m = asOf.getMonth() + 1 - birth.month;
+  if (m < 0 || (m === 0 && asOf.getDate() < birth.day)) age -= 1;
+  return age < 0 ? null : age;
+}
+
+export function currentDasha(chart, age) {
+  const seq = chart?.vimshottari?.sequence;
+  if (!Array.isArray(seq) || age == null || !Number.isFinite(age)) return null;
+  return seq.find((p) => Number.isFinite(p.startYear) && Number.isFinite(p.endYear)
+    && age >= p.startYear && age < p.endYear) || null;
 }
 
 function baziTopicLevel(bz, topic, overall) {
@@ -107,8 +147,8 @@ function baziTopicLevel(bz, topic, overall) {
     const want = bz.gender === '女' ? GUAN : CAI;
     return clampLevel((hit(want) ? 1 : 0) + (hit(want) > 1 ? 1 : 0) - (hit(want) === 0 ? 1 : 0));
   }
-  if (topic === 'health') return overall;
-  return overall;
+  if (topic === 'health') return null; // 此基线无已验证专项规则，不借综合档位。
+  return null;
 }
 
 function ziweiPalaceLevel(chart, palaceName) {
@@ -116,7 +156,7 @@ function ziweiPalaceLevel(chart, palaceName) {
   if (!p) return null;
   let s = 0;
   const stars = p.majorStars || [];
-  if (!stars.length) s -= 0;
+  if (!stars.length) return null;
   for (const st of stars) {
     if (BRIGHT_GOOD[st.brightness]) s += BRIGHT_GOOD[st.brightness] > 1 ? 1 : 1;
     if (BRIGHT_BAD[st.brightness]) s -= 1;
@@ -136,6 +176,7 @@ function houseLevel(chart, houseNo, benefics, malefics) {
   }
   const lordId = h.lord;
   const lord = chart.bodies && chart.bodies[lordId];
+  if (!Array.isArray(h.bodies) || !lordId || !lord) return null;
   const dig = (chart.dignities && chart.dignities[lordId]) || (lord && lord.dignity);
   if (dig === 'exalted' || dig === 'own' || (dig && dig.total > 0)) s += 1;
   if (dig === 'debilitated' || dig === 'fall' || (dig && (dig.fall || dig.detriment))) s -= 1;
@@ -145,6 +186,7 @@ function houseLevel(chart, houseNo, benefics, malefics) {
 function vedicOverall(chart) {
   const lord = chart.bodies && chart.bodies[chart.lagnaLord];
   let s = 0;
+  if (!lord) return null;
   if (lord) {
     if (lord.dignity === 'exalted' || lord.dignity === 'own') s += 1;
     if (lord.dignity === 'debilitated') s -= 1;
@@ -158,34 +200,40 @@ function vedicOverall(chart) {
 
 function failChart(key, name, err) {
   return {
-    key, name, ok: false, level: null, stance: 'unknown',
+    key, name, ok: false, inconclusive: true, level: null, stance: 'unknown',
     headline: `${name}未能排出`, facts: [String(err && err.message ? err.message : err)],
     dims: {}, source: '',
   };
 }
 
 function chartSignal(key, name, level, headline, facts, dims, source) {
+  const valid = isLevel(level);
   return {
-    key, name, ok: level != null, level, stance: stanceOf(level),
-    headline, facts, dims, source,
+    key, name, ok: valid, inconclusive: !valid, level: valid ? level : null, stance: stanceOf(level),
+    headline: valid ? (LEVEL_ZH[level] + ' · ' + headline) : '本议题缺专项依据，不作档位',
+    facts, dims: valid ? dims : {}, source,
   };
 }
 
-export function runNatalHeCan(birthRaw, topicRaw = 'overall') {
+export function runNatalHeCan(birthRaw, topicRaw = 'overall', asOfRaw = new Date()) {
   const birth = normalizeBirth(birthRaw);
   const topic = topicOf(topicRaw);
+  const asOf = new Date(asOfRaw);
+  if (!Number.isFinite(asOf.getTime())) throw new Error('参照日期无效');
+  const actualAge = ageYears(birth, asOf);
+  if (actualAge == null) throw inputError('year','出生日期晚于参照日期');
   const charts = [];
 
   try {
     const bz = paiBaziZi(birth);
-    const v = judgeBazi(bz, { age: new Date().getFullYear() - birth.year + 1 });
-    const overall = v ? v.level : 0;
+    const v = judgeBazi(bz, { age: asOf.getFullYear() - birth.year + 1 });
+    const overall = v ? v.level : null;
     const dims = {};
     for (const d of NATAL_DIMS) dims[d.id] = baziTopicLevel(bz, d.id, overall);
     const gz = (p) => (p ? `${p.gan}${p.zhi}` : '—');
     charts.push(chartSignal(
       'bazi', '八字', dims[topic],
-      v ? v.headline : `日主${bz.dayMaster}`,
+      v && topic === 'overall' ? v.headline : `日主${bz.dayMaster}`,
       [
         `四柱 ${gz(bz.year)} ${gz(bz.month)} ${gz(bz.day)} ${gz(bz.time)}`,
         `日主 ${bz.dayMaster}（${bz.dayMasterWuXing}）`,
@@ -199,14 +247,14 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall') {
   try {
     const zw = paiZiwei(birth);
     const v = judgeZiwei(zw);
-    const overall = v ? v.level : 0;
+    const overall = v ? v.level : null;
     const dims = {};
     for (const d of NATAL_DIMS) {
       dims[d.id] = d.id === 'overall' ? overall : ziweiPalaceLevel(zw, ZW_PALACE[d.id]);
     }
     charts.push(chartSignal(
-      'ziwei', '紫微斗数', dims[topic] == null ? overall : dims[topic],
-      v ? v.headline : `命宫${zw.soulBranch}`,
+      'ziwei', '紫微斗数', dims[topic],
+      v && topic === 'overall' ? v.headline : `命宫${zw.soulBranch}`,
       [
         `命宫 ${zw.soulBranch} · 身宫 ${zw.bodyBranch}`,
         `五行局 ${zw.fiveElementsClass}`,
@@ -220,7 +268,7 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall') {
   try {
     const ch = paipanXingpan(birth);
     const v = judgeAstro(ch);
-    const overall = v ? v.level : 0;
+    const overall = v ? v.level : null;
     const benef = new Set(['jupiter', 'venus']);
     const mal = new Set(['mars', 'saturn']);
     const dims = {};
@@ -228,8 +276,8 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall') {
       dims[d.id] = d.id === 'overall' ? overall : houseLevel(ch, HOUSE_OF[d.id], benef, mal);
     }
     charts.push(chartSignal(
-      'astro', '西方古典占星', dims[topic] == null ? overall : dims[topic],
-      v ? v.headline : `命主星${ch.chartRulerName}`,
+      'astro', '西方古典占星', dims[topic],
+      v && topic === 'overall' ? v.headline : `命主星${ch.chartRulerName}`,
       [
         `上升 ${ch.ascSignName}`,
         `命主星 ${ch.chartRulerName}`,
@@ -249,14 +297,16 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall') {
     for (const d of NATAL_DIMS) {
       dims[d.id] = d.id === 'overall' ? overall : houseLevel(vd, HOUSE_OF[d.id], benef, mal);
     }
-    const maha = vd.vimshottari && vd.vimshottari.mahadasha;
+    const maha = currentDasha(vd, actualAge);
+    const birthMaha = vd.vimshottari && vd.vimshottari.mahadasha;
     charts.push(chartSignal(
-      'vedic', '吠陀占星', dims[topic] == null ? overall : dims[topic],
+      'vedic', '吠陀占星', dims[topic],
       `上升${vd.ascSignName} · 命主${vd.lagnaLordName}`,
       [
         `Lahiri 恒星黄道 · 上升 ${vd.ascSignName}`,
         `命主星 ${vd.lagnaLordName}`,
-        maha ? `当前大运 ${maha.name}` : '大运未列',
+        maha ? `当前大运 ${maha.name}` : '当前大运无有效记录',
+        birthMaha ? ('出生大运 ' + birthMaha.name + '（非当前）') : '出生大运未列',
       ],
       dims,
       'Jyotisha 整宫；排盘内核 paipanVedic',
@@ -274,7 +324,7 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall') {
 
   return {
     mode: 'natal',
-    input: { birth, topic, topicName: (NATAL_TOPICS.find((t) => t.id === topic) || {}).name },
+    input: { birth, topic, asOf: asOf.toISOString(), actualAge, topicName: (NATAL_TOPICS.find((t) => t.id === topic) || {}).name },
     charts,
     synthesis,
     warnings,
