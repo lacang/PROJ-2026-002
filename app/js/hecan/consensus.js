@@ -70,7 +70,7 @@ export function coverageOf(signals, expected) {
   for (const k of expectedKeys) if (!list.some(c=>c.key===k)) missing.push({key:k,name:k,reason:'未返回该盘'});
   return { total, valid: list.filter(isVoting).length, missing };
 }
-export const RULE_VERSION = 'hecan-r-audit-20261230-v1';
+export const RULE_VERSION = 'hecan-r-audit-20261230-v2';
 
 /**
  * 多盘共识：有效盘里同一方向占多数则记该方向；否则记「未形成共识」。

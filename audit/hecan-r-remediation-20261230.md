@@ -2,7 +2,7 @@
 
 - 基线：PROJ-2026-002 PR #3，752e5c15bc662c6c8176a8bef11562ec714b76e0；整改分支 fix/qintian-hecan-audit-candidate-20261230，草稿 PR #5。
 - 对照：Nexus 审计 PR #18，7383e63c9fa5a4c24259e1e655d06294585e2135（LEAD findings/summary/hecan）。
-- 此分支是整改候选，资源 v139，规则 hecan-r-audit-20261230-v1；没有合并、部署、发包或真人验收。旧规则与本规则不做静默迁移重算。
+- 此分支是整改候选，资源 v139，规则 hecan-r-audit-20261230-v2；没有合并、部署、发包或真人验收。旧规则与本规则不做静默迁移重算。
 
 ## 软件问题与验收
 
@@ -48,3 +48,9 @@ TZ=Asia/Shanghai QT_CHROME=/path/to/chromium node tools/verify-offline.mjs --exp
 TZ=Asia/Shanghai node tools/aipack-snapshot-check.mjs
 TZ=Asia/Shanghai QT_CHROME=/path/to/chromium bash tools/gates.sh --expect-version 139
 ```
+
+## 最后边界复查（v2）
+
+吠陀大运序列用连续实际时长而非整数实岁取小数段：出生当地标准时由统一时间内核转换 UTC，再与参照 UTC 相减，除以 365.2425 日。沿用既定 W 索引约定，不声称是唯一传统算法。各段为 [startYear,endYear)，无段（空表、中断、范围外）返回 null，显式无效参照与参照早于出生拒绝。八字/紫微虚岁、其他行运、R 权重与聚类不变。输出保留原整数岁字段，另附完整实际年龄和口径；规则标识升级 v2，以避免旧快照被误当现行算法。新增小数边界、无段、时间非法、当地标准时 UTC 转换和未来出生测试。
+
+- v2 追加边界复跑：北京时间下 Node 和参 109/109 通过（在原 98 项基础上增加11项）；独立参考回执另见固定验证提交。

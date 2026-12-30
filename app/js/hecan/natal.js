@@ -8,7 +8,7 @@
 // 副作用：无。不改全局 panAt。缺依据的盘记无结论，不编「平」。
 
 import {
-  paiZiwei, paipanXingpan, paipanVedic, liuNian, ziweiYunXian, guDianTuiYun,
+  paiZiwei, paipanXingpan, paipanVedic, liuNian, ziweiYunXian, guDianTuiYun, resolvePaipanTime,
 } from '../../vendor/liuyao-core.js?v=139';
 import { paiBaziZi } from '../zischool.js?v=139';
 import { judgeBazi, judgeZiwei, judgeAstro } from '../verdicts.js?v=139';
@@ -66,13 +66,30 @@ function topicOf(id) {
   return NATAL_TOPICS.some((t) => t.id === id) ? id : 'overall';
 }
 
+// 不将显式无效的参照时刻悄悄替换成今天，否则历史大运会被错标。
 function asOfDate(opt) {
-  if (opt && opt.asOf instanceof Date && !Number.isNaN(opt.asOf.getTime())) return opt.asOf;
-  if (opt && opt.asOf) {
-    const d = new Date(opt.asOf);
-    if (!Number.isNaN(d.getTime())) return d;
-  }
-  return new Date();
+  if (!opt || !Object.hasOwn(opt, 'asOf')) return new Date();
+  const raw = opt.asOf;
+  const validType = raw instanceof Date || typeof raw === 'number' || typeof raw === 'string' && raw.trim() !== '';
+  const d = validType ? new Date(raw) : null;
+  const m = typeof raw === 'string' && raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T| )/);
+  const y = m ? Number(m[1]) : 0, mo = m ? Number(m[2]) : 0, day = m ? Number(m[3]) : 0;
+  const calendarOk = !m || (mo >= 1 && mo <= 12 && day >= 1 && day <= [31, y%4===0&&(y%100!==0||y%400===0)?29:28,31,30,31,30,31,31,30,31,30,31][mo-1]);
+  if (!d || !Number.isFinite(d.getTime()) || !calendarOk) throw new Error('参照日期无效');
+  return d;
+}
+
+// 与网页 W 使用同一序列索引口径：经 UTC 真实时间差 / 平均格里高利年。
+// 只用于吠陀大运小数岁边界，不改八字/紫微的原有虚岁及其他规则。
+export function elapsedAgeYears(birthUtcMs, asOf) {
+  if (!(asOf instanceof Date || typeof asOf === 'number' || typeof asOf === 'string' && asOf.trim() !== '')) return null;
+  const t = new Date(asOf).getTime();
+  if (!Number.isFinite(birthUtcMs) || !Number.isFinite(t) || t < birthUtcMs) return null;
+  return (t - birthUtcMs) / (365.2425 * 86400000);
+}
+export function vedicAgeYears(birth, asOf) {
+  const resolved = resolvePaipanTime({ ...birth, trueSolarTime: false });
+  return elapsedAgeYears(resolved.utcMs, asOf);
 }
 
 function ageYears(birth, asOf) {
@@ -512,13 +529,14 @@ function vedicOverall(chart) {
 
 export function currentDasha(chart, age) {
   const seq = chart && chart.vimshottari && chart.vimshottari.sequence;
-  if (!Array.isArray(seq) || !seq.length) return null;
-  return seq.find((p) => age >= p.startYear && age < p.endYear) || seq[seq.length - 1];
+  if (!Array.isArray(seq) || !Number.isFinite(age) || age < 0) return null;
+  return seq.find((p) => p && Number.isFinite(p.startYear) && Number.isFinite(p.endYear)
+    && p.startYear <= age && age < p.endYear) || null;
 }
 
 function vedicLuck(chart, age) {
   const cur = currentDasha(chart, age);
-  if (!cur) return { level: null, note: '大运表缺失' };
+  if (!cur) return { level: null, note: '当前大运无有效记录（缺失或参照年龄不在序列范围）' };
   const body = chart.bodies && chart.bodies[cur.graha];
   let s = 0;
   const fn = vedicFunctional(chart, cur.graha);
@@ -528,7 +546,7 @@ function vedicLuck(chart, age) {
     if (body.dignity === 'debilitated') s -= 1;
     if ([6, 8, 12].includes(body.house)) s -= 1;
   }
-  return { level: clampLevel(s), note: `当前大运${cur.name}（实岁${age}，${cur.startYear}–${cur.endYear}岁）`, dasha: cur };
+  return { level: clampLevel(s), note: `当前大运${cur.name}（连续实岁约 ${age.toFixed(3)} 年，序列 ${cur.startYear}–${cur.endYear} 岁）`, dasha: cur };
 }
 
 export function runNatalHeCan(birthRaw, topicRaw = 'overall', opt = {}) {
@@ -536,6 +554,8 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall', opt = {}) {
   const topic = topicOf(topicRaw);
   const asOf = asOfDate(opt);
   const age = ageYears(birth, asOf);
+  const actualAge = vedicAgeYears(birth, asOf);
+  if (actualAge == null) { const err=new Error('出生日期晚于参照日期'); err.field='year'; throw err; }
   const charts = [];
 
   try {
@@ -634,7 +654,7 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall', opt = {}) {
     const vd = paipanVedic(birth);
     const overall = vedicOverall(vd);
     const hr = topic === 'overall' ? { level: overall, note: `上升${vd.ascSignName}` } : vedicHouse(vd, HOUSE_OF[topic], topic);
-    const luckR = vedicLuck(vd, age);
+    const luckR = vedicLuck(vd, actualAge);
     const topicLevel = hr ? hr.level : null;
     const dims = { innate: overall, topic: topic === 'overall' ? overall : topicLevel, luck: luckR.level };
     const birthMaha = vd.vimshottari && vd.vimshottari.mahadasha;
@@ -650,7 +670,7 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall', opt = {}) {
         birthMaha ? `出生大运 ${birthMaha.name}（仅作出生点，不作当前）` : '',
       ].filter(Boolean),
       dims,
-      'Jyotisha 整宫；功能吉凶按上升；当前大运按实岁取 sequence',
+      'Jyotisha 整宫；功能吉凶按上升；当前大运按 UTC 连续实岁取 sequence（365.2425 日/年）',
       { luck: luckR.note },
     ));
   } catch (e) { charts.push(failChart('vedic', '吠陀占星', e)); }
@@ -668,7 +688,7 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall', opt = {}) {
     ruleVersion: RULE_VERSION,
     input: {
       birth, topic, topicName: (NATAL_TOPICS.find((t) => t.id === topic) || {}).name,
-      asOf: asOf.toISOString(), ageYears: age,
+      asOf: asOf.toISOString(), ageYears: age, actualAge, ageConvention: 'UTC 实际经过时长 / 365.2425 日',
     },
     charts,
     synthesis,

@@ -353,6 +353,24 @@ for (const name of fs.readdirSync(hecanDir)) {
 }
 {
   const b={year:2024,month:2,day:29,hour:12,minute:0,longitude:0,latitude:0,city:'测试地'};
+  // B01：连续年龄不能截成整岁，也不能无段回落末运。
+  const seq={vimshottari:{sequence:[{name:'甲',startYear:0,endYear:3.337},{name:'乙',startYear:3.337,endYear:10}]}};
+  ok(natal.currentDasha(seq,3.336999).name==='甲' && natal.currentDasha(seq,3.337).name==='乙','B01 大运小数年龄边界前后，结束开区间/起始闭区间');
+  ok([10, -1, NaN, null, undefined].every(age=>natal.currentDasha(seq,age)===null) && natal.currentDasha({},3)===null,'B01 超出序列、负岁、无效年龄、无表不兜底末运');
+  const gap={vimshottari:{sequence:[{name:'甲',startYear:0,endYear:1},{name:'乙',startYear:3,endYear:4}]}};
+  ok(natal.currentDasha(gap,2)===null,'B01 序列中断无段不伪造');
+  const yearMs=365.2425*86400000;
+  ok(Math.abs(natal.elapsedAgeYears(0,3.337*yearMs)-3.337)<1e-9 && natal.elapsedAgeYears(1000,999)===null && natal.elapsedAgeYears(0,new Date(NaN))===null,'B01 UTC 经过时长连续实岁，未来与坏日期不产生岁数');
+  const clockBirth=natal.normalizeBirth({...b,year:2000,month:1,day:1,hour:8,minute:0,utcOffsetHours:8});
+  const birthUtc=Date.UTC(2000,0,1,0,0,0);
+  const actual=natal.vedicAgeYears(clockBirth,new Date(birthUtc+3.5*yearMs));
+  ok(Math.abs(actual-3.5)<1e-9,'B01 出生当地标准时转 UTC 后取实际连续时长');
+  let early=false;try{natal.runNatalHeCan(clockBirth,'career',{asOf:new Date(birthUtc-1)})}catch(e){early=e.field==='year'}
+  ok(early,'B01 参照早于出生拒绝，不起伪造大运');
+  for(const bad of ['',null,new Date(NaN),'2026-02-30','非法日期']) {
+    let rejected=false;try{natal.runNatalHeCan(clockBirth,'career',{asOf:bad})}catch(e){rejected=/参照日期无效/.test(e.message)}
+    ok(rejected,'B01 显式无效参照不得回退现在');
+  }
   ok(natal.normalizeBirth(b).day===29,'A03 合法闰日、显式零分/零经纬度可用');
   for(const [delta,field] of [[{hour:''},'hour'],[{day:30},'day'],[{hour:24},'hour'],[{minute:61},'minute'],[{longitude:''},'lon'],[{city:''},'city']]) {
     let error;try{natal.normalizeBirth({...b,...delta})}catch(e){error=e}
