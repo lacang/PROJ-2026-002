@@ -1364,7 +1364,7 @@ export async function boot() {
     // 托管侧不发 Cache-Control，微信/浏览器会启发式缓存旧 SW，导致新版长期下不去
     const registerServiceWorker = () => {
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-        .then((reg) => { try { reg.update(); } catch { /* ignore */ } })
+        .then((reg) => reg.update().catch((err) => { console.warn('[sw] 更新暂不可用，保留当前离线缓存', err); }))
         .catch((err) => {
           // 注册失败必须留痕：静默 catch 会让“SW 没注册”在门禁里只剩 hasReg=false
           console.warn('[sw] 注册失败', err);

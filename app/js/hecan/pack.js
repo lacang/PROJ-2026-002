@@ -17,7 +17,8 @@ export function buildHeCanPack(result) {
   const charts = (result.charts || []).map((c) => ({
     key: c.key,
     name: c.name,
-    ok: c.ok !== false,
+    ok: c.ok !== false && !c.inconclusive,
+    inconclusive: !!c.inconclusive,
     level: c.level,
     stance: c.stance,
     headline: c.headline || '',
@@ -32,8 +33,10 @@ export function buildHeCanPack(result) {
     kind: 'qintian.hecan.pack',
     mode: result.mode,
     generatedFor: 'external-ai-reading',
-    disclaimer: '本包只交付钦天监已经算出的盘面事实与规则判断。请勿重新排盘；流派分歧并列，不作唯一真理。',
+    disclaimer: '本包只交付钦天监已经算出的盘面事实与传统规则判断。请勿重新排盘；流派分歧并列，盘数比例与加权分不是现实成功率，不作唯一真理，不替代医学、法律、财务等专业判断。',
+    revision: result.revision || null,
     input: result.input || {},
+    coverage: result.synthesis && result.synthesis.coverage,
     trng: result.trng || null,
     charts,
     consensus: result.synthesis && result.synthesis.consensus,
@@ -74,6 +77,10 @@ export function renderPackText(pack) {
   L.push('');
   L.push('【共识】');
   L.push(pack.consensus ? pack.consensus.label : '—');
+  if (pack.coverage) {
+    L.push('有效盘：' + pack.coverage.valid + '/' + pack.coverage.total);
+    for (const x of pack.coverage.excluded || []) L.push('未计入：' + x.name + '（' + x.reason + '）');
+  }
   L.push('【分歧】');
   const pairs = (pack.disagreements && pack.disagreements.pairs) || [];
   if (!pairs.length) L.push('无方向相反的盘对');
@@ -81,6 +88,10 @@ export function renderPackText(pack) {
   L.push('【加权综合】');
   const w = pack.weighted;
   L.push(w && w.ok ? `${w.label}（加权分 ${w.score}）` : '未能加权');
+  if (w && w.ok) {
+    if (w.used.length === 1) L.push('仅一盘计分，不是多盘综合。');
+    for (const u of w.used) L.push('贡献：'+(u.name || u.key)+' · 原权重 '+u.weight+' · 归一 '+(u.normalizedWeight == null ? '未记录' : (u.normalizedWeight*100).toFixed(1)+'%')+' · 分 '+(u.contribution == null ? '未记录' : u.contribution.toFixed(3)));
+  }
   if (pack.warnings && pack.warnings.length) {
     L.push('【预警】');
     pack.warnings.forEach((x) => L.push(`- ${x}`));

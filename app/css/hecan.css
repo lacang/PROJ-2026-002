@@ -55,3 +55,12 @@
   background: var(--bg-3); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px; font-size: 12px; font-family: ui-monospace, monospace;
 }
+
+/* Audit: preserve all matrix columns without overflowing the mobile page. */
+#view-duopan .dp-scroll { overflow-x:auto; max-width:100%; }
+#view-duopan .dp-scroll th, #view-duopan .dp-scroll td { min-width:3.6rem; white-space:normal; }
+#view-duopan .dp-raw { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; max-height:22rem; overflow:auto; }
+#view-duopan .dp-form [aria-invalid=true] { border:2px solid #e0765c; }
+#view-duopan .dp-merge summary { color:var(--gold); cursor:pointer; font-size:13px; }
+#view-duopan .dp-merge, #view-duopan .dp-hitem { overflow-wrap:anywhere; min-width:0; }
+#view-duopan .dp-form [hidden] { display:none; }

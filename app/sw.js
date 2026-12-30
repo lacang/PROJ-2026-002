@@ -59,6 +59,21 @@ const ASSETS = [
   './js/astromodes.js?v=137',
   // 起卦与六爻装配的引擎（cast.js 静态依赖，首屏必用）
   './vendor/liuyao-core.js?v=137',
+  // 多盘和参：审计修复后的静态依赖闭包，首次访问也能离线打开。
+  './js/daliurenview.js?v=137',
+  './js/geomancyview.js?v=137',
+  './js/hecan/consensus.js?v=137',
+  './js/hecan/history.js?v=137',
+  './js/hecan/natal.js?v=137',
+  './js/hecan/omen.js?v=137',
+  './js/hecan/pack.js?v=137',
+  './js/hecan/trng.js?v=137',
+  './js/hecan/view.js?v=137',
+  './js/tarotval_rws.js?v=137',
+  './js/tibetdata_dice.js?v=137',
+  './js/verdicts.js?v=137',
+  './js/xiaoliurenview.js?v=137',
+  './css/hecan.css?v=137',
   './icons/icon-192.png',
   './icons/icon-512.png',
   // 下面这些是**视图模块**与牌图，删掉了预缓存，改由运行时 cacheFirst 缓存：
