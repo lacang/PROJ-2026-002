@@ -273,6 +273,69 @@ for (const name of fs.readdirSync(hecanDir)) {
   ok(pack.renderPackText(packO).includes('一事一占'), '问事结果可导出解盘包');
 }
 
+// ---------- 2026-12-30 audit regressions C01/C03/C04/C07/B06/A02/A03/A04/A05/A06 ----------
+{
+  const sigs = Object.keys(omen.OMEN_WEIGHTS).map((key) => ({ key, name:key, level: ['liuyao','qimen','daliuren'].includes(key) ? -2 : 1, ok:true, dims:{trend:1} }));
+  const opts = {weights:omen.OMEN_WEIGHTS,dimensions:[{id:'trend',name:'趋势'}]};
+  const a = consensus.synthesize(sigs,opts);
+  ok(a.consensus.n===8 && a.consensus.counts.yes===5 && a.consensus.stance==='yes' && a.weighted.score===-0.62 && a.weighted.stance==='no','C04 W 权重原样保留 5/8 顺、-0.62 阻');
+  ok(Math.abs(a.weighted.used.reduce((sum,x)=>sum+x.contribution,0)+0.62)<1e-9,'C04 贡献可独立复算');
+  ok(a.disagreements.count===15,'C04 保留十五对细节');
+  const one = consensus.synthesize([sigs[0]],opts);
+  ok(!one.consensus.ok && one.consensus.stance==='unknown' && one.coverage.valid===1 && one.coverage.total===8 && one.coverage.excluded.length===7,'C01 单盘非共识，缺项 7/8');
+  const zero = consensus.synthesize([],opts);
+  ok(!zero.consensus.ok && !zero.weighted.ok && zero.coverage.valid===0 && zero.coverage.total===8,'C01 无盘不合参');
+  const fail = {...sigs[0],ok:false,level:1,dims:{trend:2}};
+  const f = consensus.synthesize([fail,sigs[1]],opts);
+  ok(f.consensus.n===1 && f.matrix.rows[0].cells.find(c=>c.key===fail.key).level===null && !f.weighted.used.some(c=>c.key===fail.key),'C03 失败盘 stale dims 不计票、矩阵、权重');
+  const inc = {...sigs[0],inconclusive:true,level:1};
+  ok(consensus.synthesize([inc],opts).coverage.valid===0,'C03 inconclusive 亦排除');
+  const dup = consensus.synthesize([...sigs,sigs[0]],opts);
+  const rev = consensus.synthesize([...sigs].reverse(),opts);
+  ok(dup.consensus.n===a.consensus.n && dup.weighted.score===a.weighted.score && rev.weighted.score===a.weighted.score,'C07 重复和重排不重复计权');
+  const collision = consensus.synthesize([...sigs,{...sigs[0],level:2}],opts);
+  ok(collision.coverage.valid===7 && collision.coverage.excluded.some(c=>c.key===sigs[0].key),'C07 重复冲突不静默选盘');
+  const invalid = consensus.synthesize([{key:'liuyao',level:9,ok:true,dims:{trend:2}}],opts);
+  ok(invalid.matrix.rows[0].cells[0].level===null && invalid.coverage.valid===0,'C03 非法档位不进入矩阵');
+}
+{
+  const yong = (lingTai, hidden=false) => ({ yongshen:{ 财运:{absent:false,occurrences:[{hidden,state:{lingTai},shi:false}]}}});
+  ok(omen.liuyaoLevel(yong('旺'),'财运')===1 && omen.liuyaoLevel(yong('死'),'财运')===-1,'B06 六爻按领域读取真实 yongshen');
+  ok(omen.liuyaoLevel({yongshen:{财运:{absent:true}}},'财运')===null && omen.liuyaoLevel({},'财运')===null && omen.liuyaoLevel(yong('旺'),'疾病')===null,'B06 缺用神／缺领域不投平票');
+  ok(omen.xiaoLiuRenLevel('非法')===null && omen.xiaoLiuRenLevel('大凶')===-2,'B06 未知落宫不是平');
+  ok(omen.domainOf('他明天去医院复查').domain==='疾病' && omen.domainOf('她出行').domain==='行人','A04 单字他她不误判感情');
+  ok(omen.domainOf('换工作能否加薪，是否搬家').needsConfirmation && !omen.domainOf('换工作能否加薪，是否搬家','事业').needsConfirmation,'A05 复合问题明确确认主问领域');
+  ok(omen.domainOf('接受调岗').choice && omen.domainOf('拒绝调岗').choice,'A06 互斥选择识别为能力边界');
+  const at = new Date('2026-12-29T02:30:00Z');
+  const geo = {city:'沈阳',place:'辽宁沈阳',lat:41.8057,lonEast:123.4328,longitude:123.4328,latitude:41.8057};
+  let four = 0;
+  const root = {crypto:globalThis.crypto,QintianjianTRNG:{randomInt(max){ return max===4 ? ([0,1,1,0][four++] ?? 0) : 0; }}};
+  const draw = omen.runOmenHeCan({question:'接受调岗',at,geo,gender:'男',root});
+  const tibet = draw.charts.find(c=>c.key==='tibet');
+  ok(tibet.headline.includes('2-2-1') && !tibet.ok && tibet.level===null && !draw.synthesis.weighted.used.some(c=>c.key==='tibet'),'B06 注入固定藏占缺失骰 2-2-1 不投票',JSON.stringify(tibet));
+  ok(draw.input.optionPolarityUnsupported && draw.warnings.some(x=>x.includes('互斥')),'A06 能力边界写入结果与导出');
+  ok(draw.charts.filter(c=>c.ok).every(c=>c.dims.action===null),'B07 未经独立行动规则不能复制趋势');
+  let refused = false;
+  try { omen.runOmenHeCan({question:'换工作能否加薪，是否搬家',at,geo,root}); } catch(e) { refused=/多个目标/.test(e.message); }
+  ok(refused,'A05 未确认复合问题不消耗随机或出盘');
+}
+{
+  const birth={year:1994,month:8,day:1,hour:11,minute:45,gender:'男',longitude:123.4328,latitude:41.8057,city:'沈阳',place:'辽宁沈阳',person:'审计夹具'};
+  const asOf=new Date('2026-12-29T02:30:00Z');
+  for (const [patch,field] of [[{hour:''},'hour'],[{minute:''},'minute'],[{month:2,day:30},'day'],[{hour:24},'hour'],[{longitude:''},'longitude'],[{city:'',place:''},'place']]) {
+    let e;try{natal.normalizeBirth({...birth,...patch})}catch(err){e=err}
+    ok(e?.field===field,'A02/A03 非法出生字段明确拒绝：'+field);
+  }
+  ok(natal.normalizeBirth({...birth,year:2000,month:2,day:29,hour:0,minute:0}).hour===0,'A03 合法闰日、明确零点通过');
+  const current = natal.runNatalHeCan(birth,'health',asOf);
+  ok(current.input.birth.person==='审计夹具' && current.input.birth.place==='辽宁沈阳','A02 人物地点随结果');
+  ok(current.charts.find(c=>c.key==='bazi').level===null && !current.charts.find(c=>c.key==='bazi').ok,'B05 八字健康缺专项规则不借综合');
+  ok(current.charts.find(c=>c.key==='vedic').facts.some(x=>x.includes('当前大运 罗睺')),'P0-08 固定日期当前大运罗睺');
+  const seq={vimshottari:{sequence:[{startYear:0,endYear:3.337,name:'甲'},{startYear:3.337,endYear:10,name:'乙'}]}};
+  ok(natal.currentDasha(seq,3.336).name==='甲' && natal.currentDasha(seq,3.337).name==='乙' && natal.currentDasha(seq,10)===null,'P0-08 小数岁界限与序列外不冒充末运');
+  ok(Math.abs(natal.elapsedAgeYears(0,3.337*365.2425*86400000)-3.337)<1e-9,'P0-08 实际经过时间按声明日数计算连续年');
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 
 if (fails.length) {

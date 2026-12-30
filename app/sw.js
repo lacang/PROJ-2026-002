@@ -10,55 +10,74 @@
 // 共约 3.3MB；牌图/月球贴图等大件改走 fetch 的 cacheFirst（访问到才缓存，离线仍可用
 // ——前提是那个页面此前打开过一次）。
 // 旧版本的图片缓存会在 activate 时随整库删除，不会在磁盘上堆到几十 MB。
-const CACHE = 'qintian-v137';
+const CACHE = 'qintian-v138';
 
 /** 核心壳：能画出首页 + 起一卦 + 打开案例库 + 天象条所必需的文件 */
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/style.css?v=137',
-  './css/place.css?v=137',
-  './css/planet-hour.css?v=137',
-  './js/boot.js?v=137',
-  './js/main.js?v=137',
-  './js/errors.js?v=137',
-  './js/state.js?v=137',
-  './js/qintian.js?v=137',
+  './css/style.css?v=138',
+  './css/place.css?v=138',
+  './css/planet-hour.css?v=138',
+  './js/boot.js?v=138',
+  './js/main.js?v=138',
+  './js/errors.js?v=138',
+  './js/state.js?v=138',
+  './js/qintian.js?v=138',
   // qintian.js 的静态首屏依赖（缺任一首屏模块图都会断）
-  './js/todaycard.js?v=137',
-  './js/rhythmview.js?v=137',
-  './js/tianxiangcalendar.js?v=137',
-  './js/zischool.js?v=137',
-  './js/panview.js?v=137',
-  './js/interact.js?v=137',
-  './js/cast.js?v=137',
-  './js/trng.js?v=137',
-  './js/sharecode.js?v=137',
-  './js/force-refresh.js?v=137',
-  './js/tipview.js?v=137',
-  './js/cases.js?v=137',
-  './js/askview.js?v=137',
-  './js/placeui.js?v=137',
-  './js/geo.js?v=137',
-  './js/citydata.js?v=137',
-  './js/ritual.js?v=137',
-  './js/homecards.js?v=137',
-  './js/classical.js?v=137',
-  './js/reading.js?v=137',
-  './js/jingzhuanview.js?v=137',
-  './js/readingview.js?v=137',
-  './js/najiaview.js?v=137',
-  './js/skyview.js?v=137',
-  './js/zodiac.js?v=137',
-  './js/solartime.js?v=137',
-  './js/timebasis.js?v=137', // 时间口径文案（cast.js 静态依赖，首屏必用，必须预缓存）
-  './js/glossary.js?v=137',
-  './js/meaning.js?v=137',
-  './js/verdict.js?v=137',
-  './js/astromodes.js?v=137',
+  './js/todaycard.js?v=138',
+  './js/rhythmview.js?v=138',
+  './js/tianxiangcalendar.js?v=138',
+  './js/zischool.js?v=138',
+  './js/panview.js?v=138',
+  './js/interact.js?v=138',
+  './js/cast.js?v=138',
+  './js/trng.js?v=138',
+  './js/sharecode.js?v=138',
+  './js/force-refresh.js?v=138',
+  './js/tipview.js?v=138',
+  './js/cases.js?v=138',
+  './js/askview.js?v=138',
+  './js/placeui.js?v=138',
+  './js/geo.js?v=138',
+  './js/citydata.js?v=138',
+  './js/ritual.js?v=138',
+  './js/homecards.js?v=138',
+  './js/classical.js?v=138',
+  './js/reading.js?v=138',
+  './js/jingzhuanview.js?v=138',
+  './js/readingview.js?v=138',
+  './js/najiaview.js?v=138',
+  './js/skyview.js?v=138',
+  './js/zodiac.js?v=138',
+  './js/solartime.js?v=138',
+  './js/timebasis.js?v=138', // 时间口径文案（cast.js 静态依赖，首屏必用，必须预缓存）
+  './js/glossary.js?v=138',
+  './js/meaning.js?v=138',
+  './js/verdict.js?v=138',
+  './js/astromodes.js?v=138',
   // 起卦与六爻装配的引擎（cast.js 静态依赖，首屏必用）
-  './vendor/liuyao-core.js?v=137',
+  './vendor/liuyao-core.js?v=138',
+  // 多盘和参：审计修复后的静态依赖闭包，首次访问也能离线打开。
+  './js/daliurenview.js?v=138',
+  './js/geomancyview.js?v=138',
+  './js/hecan/consensus.js?v=138',
+  './js/hecan/history.js?v=138',
+  './js/hecan/instrument.js?v=138',
+  './js/hecan/natal.js?v=138',
+  './js/hecan/omen.js?v=138',
+  './js/hecan/pack.js?v=138',
+  './js/hecan/trng.js?v=138',
+  './js/hecan/view.js?v=138',
+  './js/tarotval_rws.js?v=138',
+  './js/tibetdata_dice.js?v=138',
+  './js/verdicts.js?v=138',
+  './js/xiaoliurenview.js?v=138',
+  // 首页 idle 预热的两张盘：入口也要进当前缓存；静态依赖已在核心壳。
+  './js/ziweiview.js?v=138',
+  './js/astroview.js?v=138',
+  './css/hecan.css?v=138',
   './icons/icon-192.png',
   './icons/icon-512.png',
   // 下面这些是**视图模块**与牌图，删掉了预缓存，改由运行时 cacheFirst 缓存：
@@ -100,18 +119,18 @@ function networkFirst(e) {
       }
       return res;
     })
-    .catch(() => caches.match(e.request).then((hit) => {
+    .catch(() => caches.open(CACHE).then(c => c.match(e.request)).then((hit) => {
       if (hit) return hit;
       // 只有导航请求才能回退到 index.html（单页应用的路由入口）；
       // JS/CSS 等非导航请求缓存未命中时返回网络错误，绝不能把 HTML 冒充脚本/样式。
-      if (e.request.mode === 'navigate') return caches.match('./index.html').then((page) => page || Response.error());
+      if (e.request.mode === 'navigate') return caches.open(CACHE).then(c => c.match('./index.html')).then((page) => page || Response.error());
       return Response.error();
     }));
 }
 
 // 静态资源缓存优先（牌图、贴图、three.js 等：第一次用到才落盘）
 function cacheFirst(e) {
-  return caches.match(e.request).then((hit) =>
+  return caches.open(CACHE).then(c => c.match(e.request)).then((hit) =>
     hit ||
     fetch(e.request).then((res) => {
       if (res.ok) {
@@ -122,6 +141,11 @@ function cacheFirst(e) {
     })
   );
 }
+
+// Read-only reply from the currently controlling worker; no app or user data.
+self.addEventListener('message', (e) => {
+  if (e.data === 'QINTIAN_SW_VERSION' && e.ports?.[0]) e.ports[0].postMessage(CACHE);
+});
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
@@ -134,7 +158,7 @@ self.addEventListener('fetch', (e) => {
     path.endsWith('.js') ||
     path.endsWith('.css') ||
     path.endsWith('.webmanifest') ||
-    path.endsWith('sw.js?v=137') ||
+    path.endsWith('sw.js?v=138') ||
     path === '/' || path.endsWith('/');
   e.respondWith(isAppCode ? networkFirst(e) : cacheFirst(e));
 });

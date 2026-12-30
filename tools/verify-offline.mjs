@@ -79,7 +79,24 @@ async function waitRendered(page, timeoutMs = 20000) {
   }, timeoutMs);
 }
 
-function assertPageRendered(tag, dom, exceptions, consoleErrors, loadFailed) {
+// 两个已登记的可选外部熵源与本地 app 资源绝不混判。
+// 只有真实抽取证明本地硬件熵回退，才认这两条精确 URL 的网络失败为可选源降级。
+const ENTROPY_URLS = [
+  'https://qrng.anu.edu.au/API/jsonI.php?length=1024&type=uint8',
+  'https://www.random.org/integers/?num=1024&min=0&max=255&col=1&base=10&format=plain&rnd=new',
+];
+const knownEntropyError = t => ENTROPY_URLS.some(url=>t.endsWith(url))
+  && (/^Fetch net::ERR_/.test(t) || /^\[network\] Failed to load resource: net::ERR_/.test(t));
+async function entropyReceipt(page,tag) {
+  const v=await page.evaluate(`(()=>{const t=window.QintianjianTRNG;if(!t)return null;
+    const sample=t.randomIntWithAudit(6);return {value:sample.value,audit:sample.audit,pool:t.getPoolStatus()};})()`);
+  const r=v.value;
+  const ok=!!r && Number.isInteger(r.value) && r.value>=0 && r.value<6 && r.audit?.sources?.hardware===true;
+  if(!ok)addFail(tag+'-entropy-fallback',tag+' 阶段未取得真实硬件熵抽取回执');
+  else notes.push(tag+' 熵源抽取回执：'+r.audit.sourceLabel+'；摘要 '+r.audit.digestPrefix);
+  return ok;
+}
+function assertPageRendered(tag, dom, exceptions, consoleErrors, loadFailed, entropyOK) {
   const title = (dom.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
   if (!/钦天监/.test(title)) addFail(`${tag}-title`, `${tag} 阶段页面标题不是钦天监（"${title}"）→ 很可能是浏览器错误页`);
   for (const id of KEY_IDS) {
@@ -91,11 +108,13 @@ function assertPageRendered(tag, dom, exceptions, consoleErrors, loadFailed) {
   if (exceptions.length) {
     addFail(`${tag}-uncaught`, `${tag} 阶段有未捕获异常 ×${exceptions.length}：\n` + exceptions.slice(0, 5).map((e) => `  ${e.text}${e.url ? ' @' + e.url + ':' + (e.line + 1) : ''}`).join('\n'));
   }
-  const hardErrors = consoleErrors.filter((t) => !/favicon/i.test(t));
+  const expected=entropyOK ? [...consoleErrors,...loadFailed].filter(knownEntropyError) : [];
+  if(expected.length)notes.push(tag+' 已登记的外部熵源网络错误 '+expected.length+' 条；已验证真实硬件熵，因此不算本地资源失败');
+  const hardErrors = consoleErrors.filter((t) => !/favicon/i.test(t) && !(entropyOK && knownEntropyError(t)));
   if (hardErrors.length) {
     addFail(`${tag}-console-error`, `${tag} 阶段 console.error ×${hardErrors.length}：\n` + hardErrors.slice(0, 6).map((t) => '  ' + t).join('\n'));
   }
-  const hardFailed = loadFailed.filter((t) => !/favicon/i.test(t));
+  const hardFailed = loadFailed.filter((t) => !/favicon/i.test(t) && !(entropyOK && knownEntropyError(t)));
   if (hardFailed.length) {
     addFail(`${tag}-load-failed`, `${tag} 阶段资源加载失败 ×${hardFailed.length}：` + hardFailed.slice(0, 8).join('; '));
   }
@@ -133,7 +152,7 @@ try {
 
   const ready = await page.waitFor(PROBE_KEYS.replace('CACHE_NAME', JSON.stringify(CACHE_NAME)), (v) => {
     if (!v) return false;
-    try { const o = JSON.parse(v); return o.keys >= assets.length; } catch { return false; }
+    try { const o = JSON.parse(v); const names = new Set(o.list || []); return o.active && o.controller && assets.every(a => names.has(a)); } catch { return false; }
   }, 30000);
 
   let probe = null;
@@ -155,7 +174,7 @@ try {
 
   const rendered1 = await waitRendered(page);
   const dom1 = await page.dom();
-  assertPageRendered('online', dom1, page.exceptions, page.consoleErrors, page.loadFailed);
+  assertPageRendered('online', dom1, page.exceptions, page.consoleErrors, page.loadFailed, await entropyReceipt(page,'online'));
   if (!rendered1.ok) notes.push(`在线阶段关键区块等待超时（${rendered1.ms}ms）：${rendered1.value}`);
   notes.push(`在线首屏：DOM ${dom1.length}B，服务端送出 ${srv.stats.served} 个文件`);
   await page.close();   // 优雅关闭，让 CacheStorage 落盘
@@ -168,8 +187,12 @@ try {
   page = await openPage({ chrome, profile, extraArgs: chromeArgs, tag: 'offline-offline' });
   await page.goto(srv.url + '/');
   const rendered2 = await waitRendered(page);
+  const workerVersion = await page.evaluate(`(async()=> { const c=navigator.serviceWorker.controller;if(!c)return null;
+    return await new Promise(resolve=>{ const ch=new MessageChannel();const t=setTimeout(()=>resolve(null),1000);
+      ch.port1.onmessage=e=>{clearTimeout(t);resolve(e.data)};c.postMessage('QINTIAN_SW_VERSION',[ch.port2]); }); })()`);
+  if(workerVersion.value !== CACHE_NAME) addFail('offline-sw-version','断网阶段未获得预期 Worker 版本回执：'+workerVersion.value);
   const dom2 = await page.dom();
-  assertPageRendered('offline', dom2, page.exceptions, page.consoleErrors, page.loadFailed);
+  assertPageRendered('offline', dom2, page.exceptions, page.consoleErrors, page.loadFailed, await entropyReceipt(page,'offline'));
   if (!rendered2.ok) notes.push(`断网阶段关键区块等待超时（${rendered2.ms}ms）：${rendered2.value}`);
 
   const servedOffline = srv.stats.served - servedBefore;

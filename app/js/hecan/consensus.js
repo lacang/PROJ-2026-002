@@ -24,21 +24,43 @@ export function stanceOf(level) {
   return 'flat';
 }
 
+export function isVoting(s) {
+  return !!s && s.ok !== false && !s.inconclusive && isLevel(s.level);
+}
+
+// Exact repeated votes collapse; conflicting repeats are not authoritative.
+export function uniqueSignals(signals) {
+  const byKey = new Map();
+  const signature = (s) => JSON.stringify([isVoting(s), s.level,
+    Object.entries(s.dims || {}).sort(([a], [b]) => a.localeCompare(b))]);
+  for (const s of Array.isArray(signals) ? signals : []) {
+    if (!s || typeof s.key !== 'string' || !s.key.trim()) continue;
+    if (!byKey.has(s.key)) byKey.set(s.key, s);
+    else if (signature(byKey.get(s.key)) !== signature(s)) {
+      byKey.set(s.key, { key: s.key, name: s.name || s.key, ok: false, inconclusive: true,
+        level: null, dims: {}, headline: '重复盘记录冲突，暂不参与和参' });
+    }
+  }
+  return [...byKey.values()];
+}
+
 function answered(signals) {
-  return (Array.isArray(signals) ? signals : []).filter((s) => s && s.ok !== false && isLevel(s.level));
+  return uniqueSignals(signals).filter(isVoting);
 }
 
 /**
  * 多盘共识：有效盘里同一方向占多数则记该方向；否则记「未形成共识」。
  * 平局（顺阻各半、或平票最多）也记未形成共识，不合成一个假方向。
  */
-export function consensusOf(signals) {
+export function consensusOf(signals, expected = 0) {
   const list = answered(signals);
+  const total = Math.max(expected, uniqueSignals(signals).length);
   const counts = { yes: 0, no: 0, flat: 0 };
   for (const s of list) counts[stanceOf(s.level)] += 1;
   const n = list.length;
-  if (n === 0) {
-    return { ok: false, stance: 'unknown', label: '无有效盘', counts, n, ratio: 0, members: [] };
+  if (n < 2) {
+    return { ok: false, stance: 'unknown', label: n ? '仅 1 盘有效，不能称共识' : '无有效盘',
+      counts, n, total, ratio: 0, members: [] };
   }
   const ranked = ['yes', 'no', 'flat'].map((k) => ({ k, c: counts[k] })).sort((a, b) => b.c - a.c);
   const top = ranked[0];
@@ -48,7 +70,7 @@ export function consensusOf(signals) {
   if (!majority) {
     return {
       ok: true, stance: 'unknown', label: '未形成多数共识',
-      counts, n, ratio: top.c / n, members: [],
+      counts, n, total, ratio: top.c / n, members: [],
       lead: top.k, leadCount: top.c,
     };
   }
@@ -56,7 +78,7 @@ export function consensusOf(signals) {
     ok: true,
     stance: top.k,
     label: `${STANCE_ZH[top.k]}向共识（${top.c}/${n}）`,
-    counts, n, ratio: top.c / n, members,
+    counts, n, total, ratio: top.c / n, members,
   };
 }
 
@@ -91,10 +113,10 @@ export function disagreementsOf(signals) {
  */
 export function matrixOf(signals, dimensions) {
   const dims = Array.isArray(dimensions) ? dimensions : [];
-  const list = Array.isArray(signals) ? signals : [];
+  const list = uniqueSignals(signals);
   const rows = dims.map((d) => {
     const cells = list.map((s) => {
-      const raw = s && s.dims ? s.dims[d.id] : undefined;
+      const raw = isVoting(s) && s.dims ? s.dims[d.id] : undefined;
       const level = isLevel(raw) ? raw : null;
       return {
         key: s.key,
@@ -105,7 +127,7 @@ export function matrixOf(signals, dimensions) {
       };
     });
     const valid = cells.filter((c) => c.level != null);
-    const cons = consensusOf(valid.map((c) => ({ key: c.key, name: c.name, level: c.level, ok: true })));
+    const cons = consensusOf(valid.map((c) => ({ key: c.key, name: c.name, level: c.level, ok: true })), list.length);
     return { id: d.id, name: d.name, cells, consensus: cons };
   });
   return { ok: dims.length > 0, dimensions: dims, charts: list.map((s) => ({ key: s.key, name: s.name })), rows };
@@ -143,16 +165,23 @@ export function weightedOf(signals, weights) {
     level,
     stance: stanceOf(level),
     label: LEVEL_ZH[level],
-    used,
+    used: used.map((u) => ({ ...u, normalizedWeight: u.weight / sumW, contribution: u.weight * u.level / sumW })),
     sumW: Number(sumW.toFixed(3)),
   };
 }
 
 export function synthesize(signals, { weights, dimensions } = {}) {
+  // Materialize an absent expected chart separately from an explicit neutral vote.
+  const list = uniqueSignals(signals);
+  for (const key of Object.keys(weights || {})) {
+    if (!list.some(c=>c.key === key)) list.push({key,name:key,ok:false,inconclusive:true,level:null,dims:{},headline:'未得到此盘'});
+  }
   return {
-    consensus: consensusOf(signals),
-    disagreements: disagreementsOf(signals),
-    matrix: matrixOf(signals, dimensions),
-    weighted: weightedOf(signals, weights),
+    consensus: consensusOf(list, Object.keys(weights || {}).length),
+    disagreements: disagreementsOf(list),
+    coverage: { valid: answered(list).length, total: list.length,
+      excluded: list.filter((c) => !isVoting(c)).map((c) => ({ key: c.key, name: c.name || c.key, reason: c.headline || '无有效档位' })) },
+    matrix: matrixOf(list, dimensions),
+    weighted: weightedOf(list, weights),
   };
 }
