@@ -8,11 +8,11 @@
 
 import {
   paiZiwei, paipanXingpan, paipanVedic, resolvePaipanTime,
-} from '../../vendor/liuyao-core.js?v=137';
-import { paiBaziZi } from '../zischool.js?v=137';
-import { judgeBazi, judgeZiwei, judgeAstro } from '../verdicts.js?v=137';
-import { BIRTH, birthArgs } from '../state.js?v=137';
-import { isLevel, LEVEL_ZH, stanceOf, synthesize } from './consensus.js?v=137';
+} from '../../vendor/liuyao-core.js?v=138';
+import { paiBaziZi } from '../zischool.js?v=138';
+import { judgeBazi, judgeZiwei, judgeAstro } from '../verdicts.js?v=138';
+import { BIRTH, birthArgs } from '../state.js?v=138';
+import { isLevel, LEVEL_ZH, stanceOf, synthesize } from './consensus.js?v=138';
 
 export const NATAL_TOPICS = [
   { id: 'career', name: '事业' },

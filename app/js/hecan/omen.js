@@ -6,16 +6,16 @@
 
 import {
   meiHuaByTime, paiQiMen, resolvePaipanTime, paipan, castCoins, analyzeNajia, getDeck,
-} from '../../vendor/liuyao-core.js?v=137';
-import { judgeMeiHua, judgeQiMen } from '../verdicts.js?v=137';
-import { nowGeoArgs, panTimeArgs, cfg } from '../state.js?v=137';
-import { xiaoLiuRenPan, xiaoLiuRenReading } from '../xiaoliurenview.js?v=137';
-import { qiKe, daLiuRenVerdict } from '../daliurenview.js?v=137';
-import { geomancyFromMothers } from '../geomancyview.js?v=137';
-import { DICE_ORACLES, DICE_MISSING } from '../tibetdata_dice.js?v=137';
-import { RWS_VAL, rwsVal } from '../tarotval_rws.js?v=137';
-import { isLevel, stanceOf, synthesize } from './consensus.js?v=137';
-import { coinToss, randomInt, shuffle, trngSource } from './trng.js?v=137';
+} from '../../vendor/liuyao-core.js?v=138';
+import { judgeMeiHua, judgeQiMen } from '../verdicts.js?v=138';
+import { nowGeoArgs, panTimeArgs, cfg } from '../state.js?v=138';
+import { xiaoLiuRenPan, xiaoLiuRenReading } from '../xiaoliurenview.js?v=138';
+import { qiKe, daLiuRenVerdict } from '../daliurenview.js?v=138';
+import { geomancyFromMothers } from '../geomancyview.js?v=138';
+import { DICE_ORACLES, DICE_MISSING } from '../tibetdata_dice.js?v=138';
+import { RWS_VAL, rwsVal } from '../tarotval_rws.js?v=138';
+import { isLevel, stanceOf, synthesize } from './consensus.js?v=138';
+import { coinToss, randomInt, shuffle, trngSource } from './trng.js?v=138';
 
 export const OMEN_WEIGHTS = {
   liuyao: 0.22, qimen: 0.18, meihua: 0.14, daliuren: 0.14,

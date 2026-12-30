@@ -4,14 +4,14 @@
 // 对外：renderDuoPan / initDuoPan / duoPanSnapshot。
 // 副作用：读写本页 DOM 与 hecan 历史键。
 
-import { guard } from '../errors.js?v=137';
-import { escapeHtml, toLocalInputValue, parseLocalDateTime, nowDate, copyText, toast } from '../state.js?v=137';
-import { NATAL_TOPICS, natalBirthFromState, runNatalHeCan } from './natal.js?v=137';
-import { DOMAIN_RULES, runOmenHeCan } from './omen.js?v=137';
-import { LEVEL_ZH } from './consensus.js?v=137';
-import { buildHeCanPack, renderPackText, renderPackJson } from './pack.js?v=137';
-import { listHistory, getHistory, saveHistory, newHistoryId } from './history.js?v=137';
-import { randomInt, trngSource } from './trng.js?v=137';
+import { guard } from '../errors.js?v=138';
+import { escapeHtml, toLocalInputValue, parseLocalDateTime, nowDate, copyText, toast } from '../state.js?v=138';
+import { NATAL_TOPICS, natalBirthFromState, runNatalHeCan } from './natal.js?v=138';
+import { DOMAIN_RULES, runOmenHeCan } from './omen.js?v=138';
+import { LEVEL_ZH } from './consensus.js?v=138';
+import { buildHeCanPack, renderPackText, renderPackJson } from './pack.js?v=138';
+import { listHistory, getHistory, saveHistory, newHistoryId } from './history.js?v=138';
+import { randomInt, trngSource } from './trng.js?v=138';
 
 const S = {
   mode: 'natal',
