@@ -1,6 +1,6 @@
 // hecan/view.js — 多盘和参页面
 // 职责：两大模式的录入、亲手起盘、结果展示、AI 解盘包与历史回看。
-// 底本：计算全部交给 natal.js / omen.js；本文件只渲染与交互。
+// 底本：计算全部交给 natal.js / omen.js；本文件只渲染与交互。校准仪只画已有档位，不参与计票。
 // 对外：renderDuoPan / initDuoPan / duoPanSnapshot。
 // 副作用：读写本页 DOM 与 hecan 历史键。
 
@@ -12,6 +12,7 @@ import { LEVEL_ZH } from './consensus.js?v=138';
 import { buildHeCanPack, renderPackText, renderPackJson } from './pack.js?v=138';
 import { listHistory, getHistory, saveHistory, newHistoryId } from './history.js?v=138';
 import { randomInt, trngSource } from './trng.js?v=138';
+import { instrumentSvg } from './instrument.js?v=138';
 
 const S = {
   mode: 'natal',
@@ -30,6 +31,18 @@ function lvTag(level) {
   if (level == null) return '';
   const cls = level >= 1 ? 'good' : level <= -1 ? 'bad' : '';
   return `<span class="dp-lv ${cls}">${LEVEL_ZH[level] || ''}</span>`;
+}
+
+function dimStrip(matrix) {
+  const rows = (matrix && matrix.rows) || [];
+  if (!rows.length) return '';
+  return `<div class="bh-dims">${rows.map((r) => {
+    const cons = r.consensus || {};
+    const known = cons.ok && cons.stance && cons.stance !== 'unknown';
+    const txt = cons.label || '—';
+    const cls = !known ? 'mute' : cons.stance === 'yes' ? 'good' : cons.stance === 'no' ? 'bad' : 'mid';
+    return `<div class="bh-dim ${cls}"><i>${escapeHtml(r.name)}</i><b>${escapeHtml(txt)}</b></div>`;
+  }).join('')}</div>`;
 }
 
 function birthLabel(b) {
@@ -136,17 +149,24 @@ function resultHtml(r) {
   const timing = (r.timing || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('');
   const advice = (r.advice || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('');
   return `<section class="dp-merge" id="duopan-merge" data-snapshot="${S.historical?'history':'current'}">
-    <h3>${S.historical ? '历史快照（原记录，未重新抽盘）' : '本次结果'}</h3>
-    <p>${title}</p>
-    <p role="status" id="dp-save-state">${S.saved ? '已保存本次结果' : S.historical ? '已保存历史' : '本次结果尚未保存'}</p>
-    ${S.pending ? '<button class="btn" id="dp-save" type="button">重试保存本次结果（不重抽）</button>' : ''}
-    <div class="dp-k">有效覆盖与方向</div>
-    <p data-coverage="${valid}/${total}">有效 ${valid}/${total} 盘；顺 ${counts.yes || 0}，阻 ${counts.no || 0}，平 ${counts.flat || 0}。</p>
-    <p>${escapeHtml(co.label || '无有效盘')}。这是有效盘规则的票数，不是现实成功率。</p>
-    ${cov.excluded?.length ? `<p>未计入：${escapeHtml(cov.excluded.map(c=>c.name+'（'+c.reason+'）').join('、'))}</p>` : ''}
-    <div class="dp-k">加权研判（自建惯例，不是概率或古籍原文）</div>
-    <p>${w.ok ? (used.length === 1 ? '仅单盘计分，不作多盘综合：' : '') + escapeHtml(w.label) + '（加权分 '+ w.score +'）' : '未能加权'}</p>
-    ${opposite ? '<p class="dp-tip err">多数票和加权方向相反，因为不同盘权重和档位不同；不得合成唯一结论。</p>' : ''}
+    <div class="bh-hero">
+      <div class="bh-hero-inst">${instrumentSvg(r)}</div>
+      <div class="bh-hero-read">
+        <h3>${S.historical ? '历史快照（原记录，未重新抽盘）' : '本次结果'}</h3>
+        <p>${title}</p>
+        <p role="status" id="dp-save-state">${S.saved ? '已保存本次结果' : S.historical ? '已保存历史' : '本次结果尚未保存'}</p>
+        ${S.pending ? '<button class="btn" id="dp-save" type="button">重试保存本次结果（不重抽）</button>' : ''}
+        <div class="dp-k">有效覆盖与方向</div>
+        <p class="bh-verdict" data-coverage="${valid}/${total}">有效 ${valid}/${total} 盘；顺 ${counts.yes || 0}，阻 ${counts.no || 0}，平 ${counts.flat || 0}。</p>
+        <p>${escapeHtml(co.label || '无有效盘')}。这是有效盘规则的票数，不是现实成功率。</p>
+        ${cov.excluded?.length ? `<p>未计入：${escapeHtml(cov.excluded.map(c=>c.name+'（'+c.reason+'）').join('、'))}</p>` : ''}
+        ${dimStrip(syn.matrix)}
+        <div class="dp-k">加权研判（自建惯例，不是概率或古籍原文）</div>
+        <p>${w.ok ? (used.length === 1 ? '仅单盘计分，不作多盘综合：' : '') + escapeHtml(w.label) + '（加权分 '+ w.score +'）' : '未能加权'}</p>
+        ${opposite ? '<p class="dp-tip err">多数票和加权方向相反，因为不同盘权重和档位不同；不得合成唯一结论。</p>' : ''}
+      </div>
+    </div>
+    <div class="dp-merge-body">
     <details open><summary>权重与每盘贡献（缺项重新归一）</summary>
     <ul>${used.map(u=>`<li>${escapeHtml(u.name || u.key)}：档位 ${u.level}；原权重 ${u.weight}；有效权重 ${(u.normalizedWeight*100).toFixed(1)}%；贡献 ${u.contribution.toFixed(3)}</li>`).join('')}</ul></details>
     <div class="dp-k">冲突按方向分组（${pairs.length} 对）</div><p>${escapeHtml(conflict)}</p>
@@ -159,6 +179,7 @@ function resultHtml(r) {
     <p class="dp-tip">解盘包含本次人物、出生资料或所问问题与锁定时刻。仅主动复制或下载，不自动发送给外部服务。</p>
     <div class="dp-row" style="margin-top:12px"><button class="btn" id="dp-copy" type="button">复制 AI 解盘包</button><button class="btn" id="dp-down" type="button">下载 JSON</button></div>
     <textarea class="dp-pack" id="dp-pack" readonly>${escapeHtml(S.packText)}</textarea>
+    </div>
   </section>
   <div class="dp-sec"><b>各盘细目</b><i>${r.mode === 'natal' ? '命盘并行' : '同一时刻并行'}</i></div>${cards}`;
 }

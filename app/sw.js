@@ -64,6 +64,7 @@ const ASSETS = [
   './js/geomancyview.js?v=138',
   './js/hecan/consensus.js?v=138',
   './js/hecan/history.js?v=138',
+  './js/hecan/instrument.js?v=138',
   './js/hecan/natal.js?v=138',
   './js/hecan/omen.js?v=138',
   './js/hecan/pack.js?v=138',
