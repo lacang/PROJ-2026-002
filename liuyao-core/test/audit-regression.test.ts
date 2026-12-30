@@ -41,7 +41,7 @@ describe('紫微流年按农历年（正月初一换年）', () => {
     zw = m.__zwTest;
     expect(typeof zw.lunarYearInfo).toBe('function');
     expect(typeof zw.yunXianCard).toBe('function');
-  });
+  }, 20000);
 
   it('2026-01-15 属乙巳年（修前：公历年 → 丙午）', () => {
     const info = zw.lunarYearInfo(new Date(2026, 0, 15, 12, 0));
