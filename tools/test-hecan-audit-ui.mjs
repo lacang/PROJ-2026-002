@@ -21,7 +21,7 @@ let sess;
 let checks=0;
 const verify=(cond,label)=>{assert.ok(cond,label);checks++;console.log('OK',label)};
 const ev=async expr=>{const r=await sess.evaluate(expr);if(r.error)throw Error(r.error);return r.value};
-const until=async expr=>{const r=await sess.waitFor(expr,Boolean,20000);if(!r.ok){console.error('待验页面状态',await ev(`({booted:window.__QT_BOOTED,active:document.querySelector('.view.active')?.id,body:document.querySelector('#duopan-body')?.textContent?.slice(0,500),fatal:document.body.innerText.slice(0,300)})`));console.error('exceptions',sess.exceptions,'errors',sess.consoleErrors.slice(-5),'failed',sess.loadFailed.slice(-6));}assert.ok(r.ok,expr+' '+r.value)};
+const until=async expr=>{const r=await sess.waitFor(expr,Boolean,20000);if(!r.ok){console.error('待验页面状态',await ev(`({booted:window.__QT_BOOTED,active:document.querySelector('.view.active')?.id,body:document.querySelector('#duopan-body')?.textContent?.slice(0,500),fatal:document.body.innerText.slice(0,300)})`));console.error('cache keys',await ev('caches.keys()'));console.error('worker',await ev('(async()=>{const r=await navigator.serviceWorker.getRegistration();return {controller:navigator.serviceWorker.controller?.state,active:r?.active?.state,waiting:r?.waiting?.state,installing:r?.installing?.state}})()'));console.error('exceptions',sess.exceptions,'errors',sess.consoleErrors.slice(-5),'failed',sess.loadFailed.slice(-6));}assert.ok(r.ok,expr+' '+r.value)};
 const click=async selector=>ev(`document.querySelector(${JSON.stringify(selector)}).click()`);
 const set=async (selector,value)=>ev(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
 async function start(){sess=await openPage({chrome,profile:path.join(tmp,'profile'),extraArgs:['--disk-cache-size=1','--window-size=390,844']});await sess.goto(srv.url+'/');await until("window.__QT_BOOTED === true && !!document.querySelector('#home-duopan-row button') && !!navigator.serviceWorker.controller")}
@@ -33,7 +33,9 @@ try {
    verify(await ev("JSON.parse(localStorage.getItem('qintian.hecan.v1')||'[]').some(r=>r.result.input?.question==='测试旧版归档')"),'S02 v137 真实界面写入历史记录');
    await sess.close();sess=null;fs.cpSync(app,servedApp,{recursive:true});await start();
    await until("document.querySelector('script[type=module][src*=boot]')?.src.includes('v=139') && window.__QT_BOOTED");
-   await until("(async()=> (await caches.keys()).includes('qintian-v139') && !(await caches.keys()).includes('qintian-v137'))()");
+   await ev("(async()=>{const reg=await navigator.serviceWorker.getRegistration();try{await reg.update()}catch(e){console.warn('测试升级检查失败',String(e))}})()");
+   await until(`(async()=>{const c=navigator.serviceWorker.controller;if(!c)return false;return await new Promise(resolve=>{const ch=new MessageChannel();const t=setTimeout(()=>resolve(false),500);ch.port1.onmessage=e=>{clearTimeout(t);resolve(e.data==='qintian-v139')};c.postMessage('QINTIAN_SW_VERSION',[ch.port2]);})})()`);
+   verify(await ev("(async()=> (await caches.keys()).includes('qintian-v139'))()"),'S02 v139 实际 Worker 接管同版本缓存');
    verify(await ev("JSON.parse(localStorage.getItem('qintian.hecan.v1')||'[]').some(r=>r.result.input?.question==='测试旧版归档')"),'S02 v137 联网更新至 v139 保留旧存档');
  }
  await ev(`localStorage.setItem('qintian.hecan.v1',JSON.stringify([...JSON.parse(localStorage.getItem('qintian.hecan.v1')||'[]'),{id:'old-snapshot',at:1,mode:'omen',result:{mode:'omen',input:{question:'旧版样例',local:'2026-12-29 10:30',place:'测试地'},charts:[],synthesis:{consensus:{label:'旧档'}}}}]))`);

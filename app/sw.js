@@ -142,6 +142,11 @@ function cacheFirst(e) {
   );
 }
 
+// 只读版本回执，用来验证真正接管页面的 Worker，而非从 DOM/缓存名猜版本。
+self.addEventListener('message', (e) => {
+  if (e.data === 'QINTIAN_SW_VERSION' && e.ports?.[0]) e.ports[0].postMessage(CACHE);
+});
+
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
