@@ -13,7 +13,7 @@ import { xiaoLiuRenPan, xiaoLiuRenReading } from '../xiaoliurenview.js?v=137';
 import { qiKe, daLiuRenVerdict } from '../daliurenview.js?v=137';
 import { geomancyFromMothers } from '../geomancyview.js?v=137';
 import { DICE_ORACLES, DICE_MISSING } from '../tibetdata_dice.js?v=137';
-import { rwsVal } from '../tarotval_rws.js?v=137';
+import { RWS_VAL, rwsVal } from '../tarotval_rws.js?v=137';
 import { isLevel, stanceOf, synthesize } from './consensus.js?v=137';
 import { coinToss, randomInt, shuffle, trngSource } from './trng.js?v=137';
 
@@ -95,9 +95,14 @@ export function liuyaoLevel(analysis, domain) {
 }
 
 function tarotLevel(cards) {
-  if (!cards.length) return null;
+  if (!cards.length || cards.some(c=>!Object.hasOwn(RWS_VAL,c.id))) return null;
   const score = cards.reduce((a, c) => a + rwsVal(c.id, c.rev), 0) / cards.length;
   return clampLevel(score);
+}
+
+export function xiaoLiuRenLevel(luck) {
+  const levels = { 大吉:2, 吉:1, 平:0, 凶:-1, 大凶:-2 };
+  return Object.hasOwn(levels,luck) ? levels[luck] : null;
 }
 
 function tibetLevel(oracles) {
@@ -168,6 +173,7 @@ export function runOmenHeCan({ question, at, geo, gender, root, domain } = {}) {
       sex,
     });
     const level = liuyaoLevel(analysis, topic.domain);
+    const yong = analysis?.yongshen?.[topic.domain]?.occurrences?.[0];
     const moving = (pan.movingPositions || []).join('、') || '无';
     charts.push(signal(
       'liuyao', '六爻', level,
@@ -176,12 +182,13 @@ export function runOmenHeCan({ question, at, geo, gender, root, domain } = {}) {
         `铜钱 ${tosses.map((t) => t.join('')).join(' ')}`,
         `本卦 ${pan.benGua.name} · 动爻 ${moving}`,
         `用神域 ${topic.domain}`,
+        yong?.state ? ['所取用神', yong.liuQin, yong.naJia, '月令 '+yong.state.lingTai, yong.state.xunKong?'旬空':'', yong.state.yuePo?'月破':'', yong.shi?'持世':''].filter(Boolean).join(' · ') : '用神落位缺失',
       ],
       {
         timing: level == null ? '' : pan.movingPositions && pan.movingPositions.length
           ? `动爻在第 ${moving} 爻，应期多看动爻逢值逢合之日。`
           : '静卦，应期多看用神逢值之日。',
-        advice: level == null ? '用神依据缺失，不作判断。' : level >= 1 ? '用神有气，可推进，仍须核对动爻。' : '用神受制或落空，宜缓图。',
+        advice: level == null ? '用神依据缺失，不作判断。' : '档位依已取用神的月令、月破、旬空与持世规则计算；详看原始用神。无具体依据不称受制或落空。',
         source: '《增删卜易》取用神事实层；装卦 paipan',
         action: null,
       },
@@ -239,7 +246,7 @@ export function runOmenHeCan({ question, at, geo, gender, root, domain } = {}) {
     const pan = xiaoLiuRenPan(when, place);
     const reading = xiaoLiuRenReading(pan);
     const luck = reading.gong.luck;
-    const level = luck === '大吉' ? 2 : luck === '吉' ? 1 : luck === '凶' ? -1 : luck === '大凶' ? -2 : 0;
+    const level = xiaoLiuRenLevel(luck);
     charts.push(signal(
       'xiaoliuren', '小六壬', level,
       `落宫 ${reading.gong.name}（${luck}）`,

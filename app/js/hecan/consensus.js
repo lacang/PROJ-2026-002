@@ -171,12 +171,17 @@ export function weightedOf(signals, weights) {
 }
 
 export function synthesize(signals, { weights, dimensions } = {}) {
+  // Materialize an absent expected chart separately from an explicit neutral vote.
+  const list = uniqueSignals(signals);
+  for (const key of Object.keys(weights || {})) {
+    if (!list.some(c=>c.key === key)) list.push({key,name:key,ok:false,inconclusive:true,level:null,dims:{},headline:'未得到此盘'});
+  }
   return {
-    consensus: consensusOf(signals, Object.keys(weights || {}).length),
-    disagreements: disagreementsOf(signals),
-    coverage: { valid: answered(signals).length, total: Math.max(uniqueSignals(signals).length, Object.keys(weights || {}).length),
-      excluded: uniqueSignals(signals).filter((c) => !isVoting(c)).map((c) => ({ key: c.key, name: c.name || c.key, reason: c.headline || '无有效档位' })) },
-    matrix: matrixOf(signals, dimensions),
-    weighted: weightedOf(signals, weights),
+    consensus: consensusOf(list, Object.keys(weights || {}).length),
+    disagreements: disagreementsOf(list),
+    coverage: { valid: answered(list).length, total: list.length,
+      excluded: list.filter((c) => !isVoting(c)).map((c) => ({ key: c.key, name: c.name || c.key, reason: c.headline || '无有效档位' })) },
+    matrix: matrixOf(list, dimensions),
+    weighted: weightedOf(list, weights),
   };
 }

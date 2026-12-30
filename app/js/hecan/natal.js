@@ -7,7 +7,7 @@
 // 副作用：无。不改全局 panAt。
 
 import {
-  paiZiwei, paipanXingpan, paipanVedic,
+  paiZiwei, paipanXingpan, paipanVedic, resolvePaipanTime,
 } from '../../vendor/liuyao-core.js?v=137';
 import { paiBaziZi } from '../zischool.js?v=137';
 import { judgeBazi, judgeZiwei, judgeAstro } from '../verdicts.js?v=137';
@@ -122,11 +122,18 @@ export function normalizeBirth(raw) {
   };
 }
 
+// The vendor sequence uses fractional age-years without a day-count convention.
+// Use actual elapsed UTC duration / mean Gregorian year (365.2425 days) explicitly;
+// this is our indexing convention, not a claim about a canonical school.
+export function elapsedAgeYears(birthUtcMs, asOf) {
+  const t = new Date(asOf).getTime();
+  if (!Number.isFinite(birthUtcMs) || !Number.isFinite(t) || t < birthUtcMs) return null;
+  return (t - birthUtcMs) / (365.2425 * 86400000);
+}
+
 export function ageYears(birth, asOf) {
-  let age = asOf.getFullYear() - birth.year;
-  const m = asOf.getMonth() + 1 - birth.month;
-  if (m < 0 || (m === 0 && asOf.getDate() < birth.day)) age -= 1;
-  return age < 0 ? null : age;
+  const resolved = resolvePaipanTime({ ...birth, trueSolarTime: false });
+  return elapsedAgeYears(resolved.utcMs, asOf);
 }
 
 export function currentDasha(chart, age) {
@@ -305,7 +312,7 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall', asOfRaw = new Date
       [
         `Lahiri 恒星黄道 · 上升 ${vd.ascSignName}`,
         `命主星 ${vd.lagnaLordName}`,
-        maha ? `当前大运 ${maha.name}` : '当前大运无有效记录',
+        maha ? `当前大运 ${maha.name}（${actualAge.toFixed(3)} 年；序列 ${maha.startYear}–${maha.endYear}）` : '当前大运无有效记录',
         birthMaha ? ('出生大运 ' + birthMaha.name + '（非当前）') : '出生大运未列',
       ],
       dims,
@@ -324,7 +331,7 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall', asOfRaw = new Date
 
   return {
     mode: 'natal',
-    input: { birth, topic, asOf: asOf.toISOString(), actualAge, topicName: (NATAL_TOPICS.find((t) => t.id === topic) || {}).name },
+    input: { birth, topic, asOf: asOf.toISOString(), actualAge, ageConvention: 'UTC 实际经过时长 / 365.2425 日', topicName: (NATAL_TOPICS.find((t) => t.id === topic) || {}).name },
     charts,
     synthesis,
     warnings,
