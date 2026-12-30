@@ -9,12 +9,12 @@
 
 import {
   paiZiwei, paipanXingpan, paipanVedic, liuNian, ziweiYunXian, guDianTuiYun,
-} from '../../vendor/liuyao-core.js?v=137';
-import { paiBaziZi } from '../zischool.js?v=137';
-import { judgeBazi, judgeZiwei, judgeAstro } from '../verdicts.js?v=137';
-import { BIRTH, birthArgs } from '../state.js?v=137';
-import { stanceOf, synthesize, NATAL_DIMS, NATAL_WEST_CLUSTER } from './consensus.js?v=137';
-import { buildReading } from './reading.js?v=137';
+} from '../../vendor/liuyao-core.js?v=139';
+import { paiBaziZi } from '../zischool.js?v=139';
+import { judgeBazi, judgeZiwei, judgeAstro } from '../verdicts.js?v=139';
+import { BIRTH, birthArgs } from '../state.js?v=139';
+import { stanceOf, synthesize, NATAL_DIMS, NATAL_WEST_CLUSTER, RULE_VERSION } from './consensus.js?v=139';
+import { buildReading } from './reading.js?v=139';
 
 export const NATAL_TOPICS = [
   { id: 'career', name: '事业' },
@@ -97,30 +97,38 @@ export function natalBirthFromState() {
     place: a.place || BIRTH.place,
     trueSolarTime: a.trueSolarTime,
     lateZiMode: a.lateZiMode,
+    ...(Number.isFinite(a.utcOffsetHours) ? {utcOffsetHours:a.utcOffsetHours} : {}),
   };
 }
 
 export function normalizeBirth(raw) {
   const b = raw && typeof raw === 'object' ? raw : {};
-  const year = Number(b.year);
-  const month = Number(b.month);
-  const day = Number(b.day);
-  const hour = Number(b.hour);
-  const minute = Number(b.minute || 0);
-  if (![year, month, day, hour, minute].every(Number.isFinite)) {
-    throw new Error('出生时间不完整');
+  function number(value, field, label, min, max, integer = true) {
+    const n = (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+    if (!Number.isFinite(n) || n < min || n > max || integer && !Number.isInteger(n)) {
+      const err = new Error(label + '未填写或超出有效范围');
+      err.field = field;
+      throw err;
+    }
+    return n;
   }
+  const year = number(b.year, 'year', '出生年份', 1, 9999);
+  const month = number(b.month, 'month', '出生月份', 1, 12);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const day = number(b.day, 'day', '出生日期', 1, [31, leap ? 29 : 28,31,30,31,30,31,31,30,31,30,31][month-1]);
+  const hour = number(b.hour, 'hour', '出生小时', 0, 23);
+  const minute = number(b.minute, 'minute', '出生分钟', 0, 59);
   const gender = b.gender === '女' ? '女' : '男';
-  const longitude = Number(b.longitude ?? b.lonEast);
-  const latitude = Number(b.latitude ?? b.lat);
-  if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) {
-    throw new Error('请填写出生地经纬度，或从城市库选择出生地');
-  }
+  const longitude = number(b.longitude ?? b.lonEast, 'lon', '出生地经度', -180, 180, false);
+  const latitude = number(b.latitude ?? b.lat, 'lat', '出生地纬度', -90, 90, false);
+  const name = String(b.name ?? '').trim() || '未命名人物';
+  const place = String(b.place || b.city || '').trim();
+  if (!place) { const err = new Error('请填写出生地点名称'); err.field = 'city'; throw err; }
   return {
     year, month, day, hour, minute, gender, longitude, latitude,
     lonEast: longitude, lat: latitude,
-    city: b.city || '',
-    place: b.place || b.city || '',
+    name, city: b.city || '', place,
+    ...(Number.isFinite(b.utcOffsetHours) ? {utcOffsetHours:b.utcOffsetHours} : {}),
     trueSolarTime: b.trueSolarTime !== false,
     lateZiMode: b.lateZiMode === '00' ? '00' : '23',
   };
@@ -657,6 +665,7 @@ export function runNatalHeCan(birthRaw, topicRaw = 'overall', opt = {}) {
 
   const result = {
     mode: 'natal',
+    ruleVersion: RULE_VERSION,
     input: {
       birth, topic, topicName: (NATAL_TOPICS.find((t) => t.id === topic) || {}).name,
       asOf: asOf.toISOString(), ageYears: age,

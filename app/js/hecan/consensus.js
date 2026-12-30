@@ -42,12 +42,35 @@ export function stanceOf(level) {
 }
 
 export function isVoting(s) {
-  return !!(s && s.ok !== false && s.inconclusive !== true && isLevel(s.level));
+  return !!(s && s.ok === true && s.inconclusive !== true && isLevel(s.level));
 }
 
-function answered(signals) {
-  return (Array.isArray(signals) ? signals : []).filter(isVoting);
+// 同一盘只参与一次；相互矛盾的重复记录无从判断更可信者，显式排除，不因输入顺序而变。
+export function uniqueSignals(signals) {
+  const groups = new Map();
+  for (const s of Array.isArray(signals) ? signals : []) {
+    if (!s || typeof s.key !== 'string' || !s.key) continue;
+    if (!groups.has(s.key)) groups.set(s.key, []);
+    groups.get(s.key).push(s);
+  }
+  const signature = (s) => JSON.stringify([isVoting(s), isLevel(s.level) ? s.level : null,
+    Object.entries(s.dims || {}).sort(([a],[b]) => a.localeCompare(b))]);
+  return [...groups.values()].map((group) => {
+    const first = group[0];
+    if (group.every((s) => signature(s) === signature(first))) return first;
+    return {...first, ok: false, inconclusive: true, level: null, dims: {}, duplicateConflict: true};
+  });
 }
+function answered(signals) { return uniqueSignals(signals).filter(isVoting); }
+export function coverageOf(signals, expected) {
+  const list = uniqueSignals(signals);
+  const expectedKeys = Array.isArray(expected) ? expected : [];
+  const total = Math.max(list.length, Number.isInteger(expected) ? expected : 0, new Set([...list.map(c=>c.key),...expectedKeys]).size);
+  const missing=list.filter(c=>!isVoting(c)).map(c=>({key:c.key,name:c.name || c.key, reason:c.duplicateConflict ? '重复盘结论冲突' : '无有效档位'}));
+  for (const k of expectedKeys) if (!list.some(c=>c.key===k)) missing.push({key:k,name:k,reason:'未返回该盘'});
+  return { total, valid: list.filter(isVoting).length, missing };
+}
+export const RULE_VERSION = 'hecan-r-audit-20261230-v1';
 
 /**
  * 多盘共识：有效盘里同一方向占多数则记该方向；否则记「未形成共识」。
@@ -59,8 +82,10 @@ export function consensusOf(signals) {
   const counts = { yes: 0, no: 0, flat: 0 };
   for (const s of list) counts[stanceOf(s.level)] += 1;
   const n = list.length;
+  const coverage = coverageOf(signals);
+  if (n === 1) return { ok: false, stance: 'unknown', label: '仅 1 盘有效，不能称共识', counts, n, ratio: 0, members: [], coverage };
   if (n === 0) {
-    return { ok: false, stance: 'unknown', label: '无有效盘', counts, n, ratio: 0, members: [] };
+    return { ok: false, stance: 'unknown', label: '无有效盘', counts, n, ratio: 0, members: [], coverage };
   }
   const ranked = ['yes', 'no', 'flat'].map((k) => ({ k, c: counts[k] })).sort((a, b) => b.c - a.c);
   const top = ranked[0];
@@ -70,7 +95,7 @@ export function consensusOf(signals) {
   if (!majority) {
     return {
       ok: true, stance: 'unknown', label: '未形成多数共识',
-      counts, n, ratio: top.c / n, members: [],
+      counts, n, ratio: top.c / n, members: [], coverage,
       lead: top.k, leadCount: top.c,
     };
   }
@@ -78,7 +103,7 @@ export function consensusOf(signals) {
     ok: true,
     stance: top.k,
     label: `${STANCE_ZH[top.k]}向共识（${top.c}/${n}）`,
-    counts, n, ratio: top.c / n, members,
+    counts, n, ratio: top.c / n, members, coverage,
   };
 }
 
@@ -114,11 +139,11 @@ export function disagreementsOf(signals) {
  */
 export function matrixOf(signals, dimensions) {
   const dims = Array.isArray(dimensions) ? dimensions : [];
-  const list = Array.isArray(signals) ? signals : [];
+  const list = uniqueSignals(signals);
   const rows = dims.map((d) => {
     const cells = list.map((s) => {
       const raw = s && s.dims ? s.dims[d.id] : undefined;
-      const level = isLevel(raw) ? raw : null;
+      const level = isVoting(s) && isLevel(raw) ? raw : null;
       return {
         key: s.key,
         name: s.name,
@@ -127,8 +152,7 @@ export function matrixOf(signals, dimensions) {
         text: level == null ? '—' : LEVEL_ZH[level],
       };
     });
-    const valid = cells.filter((c) => c.level != null);
-    const cons = consensusOf(valid.map((c) => ({ key: c.key, name: c.name, level: c.level, ok: true })));
+    const cons = consensusOf(cells.map((c) => ({ key: c.key, name: c.name, level: c.level, ok: c.level != null })));
     return { id: d.id, name: d.name, cells, consensus: cons };
   });
   return { ok: dims.length > 0, dimensions: dims, charts: list.map((s) => ({ key: s.key, name: s.name })), rows };
@@ -159,8 +183,8 @@ export function weightedOf(signals, weights) {
     sum += w * s.level;
     used.push({ key: s.key, name: s.name, weight: w, level: s.level });
   }
-  if (!used.length || sumW <= 0) {
-    return { ok: false, score: null, level: null, stance: 'unknown', used, sumW: 0 };
+  if (used.length < 2 || sumW <= 0) {
+    return { ok: false, score: null, level: null, stance: 'unknown', used, sumW: Number(sumW.toFixed(3)), reason: '有效加权盘不足两盘' };
   }
   const score = sum / sumW;
   const level = scoreToLevel(score);
@@ -170,7 +194,7 @@ export function weightedOf(signals, weights) {
     level,
     stance: stanceOf(level),
     label: LEVEL_ZH[level],
-    used,
+    used: used.map(u => ({...u, normalizedWeight: u.weight / sumW, contribution: u.weight * u.level / sumW})),
     sumW: Number(sumW.toFixed(3)),
   };
 }
@@ -199,7 +223,7 @@ export function dimensionWeightedOf(signals, weights, dimensions, clusters = [])
   const dims = Array.isArray(dimensions) ? dimensions : [];
   const out = {};
   for (const d of dims) {
-    const sliced = (signals || []).map((s) => {
+    const sliced = uniqueSignals(signals).map((s) => {
       const lv = s && s.dims ? s.dims[d.id] : undefined;
       if (!isVoting(s) || !isLevel(lv)) {
         return { ...s, ok: false, level: null, inconclusive: true };
@@ -216,6 +240,7 @@ export function synthesize(signals, { weights, dimensions, clusters } = {}) {
     ? clusteredWeightedOf(signals, weights, clusters)
     : weightedOf(signals, weights);
   return {
+    coverage: coverageOf(signals, Object.keys(weights || {})),
     consensus: consensusOf(signals),
     disagreements: disagreementsOf(signals),
     matrix: matrixOf(signals, dimensions),

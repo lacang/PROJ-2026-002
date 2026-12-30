@@ -4,7 +4,7 @@
 // 对外：instrumentSvg。
 // 副作用：无。
 
-import { isVoting } from './consensus.js?v=137';
+import { isVoting, uniqueSignals } from './consensus.js?v=139';
 
 function polar(cx, cy, r, deg) {
   const a = ((deg - 90) * Math.PI) / 180;
@@ -12,7 +12,7 @@ function polar(cx, cy, r, deg) {
 }
 
 export function instrumentSvg(result) {
-  const charts = (result && result.charts) || [];
+  const charts = uniqueSignals(result && result.charts);
   const n = Math.max(charts.length, 1);
   const cx = 160;
   const cy = 160;
@@ -27,6 +27,7 @@ export function instrumentSvg(result) {
   });
   parts.push(`<rect x="148" y="148" width="24" height="24" fill="none" stroke="#EAB308" stroke-width="1.2"/>`);
 
+  const escaped = str => String(str).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
   charts.forEach((c, i) => {
     const deg = (360 / n) * i;
     const voting = isVoting(c);
@@ -38,7 +39,7 @@ export function instrumentSvg(result) {
     const color = !voting ? '#6b747c' : lv >= 1 ? '#1D4ED8' : lv <= -1 ? '#D9381E' : '#EAB308';
     parts.push(`<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="${primary ? 2.4 : 1.1}"/>`);
     parts.push(`<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${primary ? 4.2 : 2.6}" fill="${color}"/>`);
-    parts.push(`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="9" fill="currentColor">${(c.name || '').slice(0, 2)}</text>`);
+    parts.push(`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="9" fill="currentColor">${escaped((c.name || '').slice(0, 2))}</text>`);
   });
 
   const w = result && result.synthesis && result.synthesis.weighted;

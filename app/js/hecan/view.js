@@ -4,17 +4,17 @@
 // 对外：renderDuoPan / initDuoPan / duoPanSnapshot。
 // 副作用：读写本页 DOM 与 hecan 历史键。
 
-import { guard } from '../errors.js?v=137';
-import { escapeHtml, toLocalInputValue, parseLocalDateTime, nowDate, copyText, toast } from '../state.js?v=137';
-import { searchCity } from '../geo.js?v=137';
-import { NATAL_TOPICS, natalBirthFromState, runNatalHeCan } from './natal.js?v=137';
-import { runOmenHeCan } from './omen.js?v=137';
-import { domainOf, OMEN_DOMAINS } from './intent.js?v=137';
-import { LEVEL_ZH } from './consensus.js?v=137';
-import { buildHeCanPack, renderPackText, renderPackJson } from './pack.js?v=137';
-import { listHistory, getHistory, saveHistory, newHistoryId } from './history.js?v=137';
-import { randomInt, trngSource } from './trng.js?v=137';
-import { instrumentSvg } from './instrument.js?v=137';
+import { guard } from '../errors.js?v=139';
+import { escapeHtml, toLocalInputValue, parseLocalDateTime, nowDate, copyText, toast } from '../state.js?v=139';
+import { searchCity } from '../geo.js?v=139';
+import { NATAL_TOPICS, natalBirthFromState, runNatalHeCan } from './natal.js?v=139';
+import { runOmenHeCan } from './omen.js?v=139';
+import { domainOf, OMEN_DOMAINS } from './intent.js?v=139';
+import { LEVEL_ZH, RULE_VERSION, coverageOf, isVoting, uniqueSignals } from './consensus.js?v=139';
+import { buildHeCanPack, renderPackText, renderPackJson, snapshotReading } from './pack.js?v=139';
+import { listHistory, getHistory, saveHistory, newHistoryId } from './history.js?v=139';
+import { trngSource } from './trng.js?v=139';
+import { instrumentSvg } from './instrument.js?v=139';
 
 const S = {
   mode: 'natal',
@@ -26,10 +26,13 @@ const S = {
   domainOverride: '',
   customBirth: null,
   cityHits: [],
+  pendingSave: null,
+  saveSeq: 0,
+  historyRecord: null,
 };
 
 function lvTag(level, inconclusive) {
-  if (inconclusive || level == null) return '<span class="dp-lv mute">无结论</span>';
+  if (inconclusive || !Object.hasOwn(LEVEL_ZH, level)) return '<span class="dp-lv mute">无结论</span>';
   const cls = level >= 1 ? 'good' : level <= -1 ? 'bad' : 'mid';
   return `<span class="dp-lv ${cls}">${LEVEL_ZH[level] || ''}</span>`;
 }
@@ -48,12 +51,13 @@ function dimStrip(result) {
 function birthFields(b) {
   const city = b.city || '';
   return `
+    <label class="dp-lab">人物称呼<input class="dp-in" id="dp-name" maxlength="40" value="${escapeHtml(b.name || '另录人物')}" /></label>
     <div class="dp-grid2">
-      <label class="dp-lab">年<input class="dp-in" id="dp-year" type="number" value="${b.year}" /></label>
-      <label class="dp-lab">月<input class="dp-in" id="dp-month" type="number" min="1" max="12" value="${b.month}" /></label>
-      <label class="dp-lab">日<input class="dp-in" id="dp-day" type="number" min="1" max="31" value="${b.day}" /></label>
-      <label class="dp-lab">时<input class="dp-in" id="dp-hour" type="number" min="0" max="23" value="${b.hour}" /></label>
-      <label class="dp-lab">分<input class="dp-in" id="dp-minute" type="number" min="0" max="59" value="${b.minute || 0}" /></label>
+      <label class="dp-lab">年<input class="dp-in" id="dp-year" type="number" value="${escapeHtml(b.year ?? '')}" /></label>
+      <label class="dp-lab">月<input class="dp-in" id="dp-month" type="number" min="1" max="12" value="${escapeHtml(b.month ?? '')}" /></label>
+      <label class="dp-lab">日<input class="dp-in" id="dp-day" type="number" min="1" max="31" value="${escapeHtml(b.day ?? '')}" /></label>
+      <label class="dp-lab">时<input class="dp-in" id="dp-hour" type="number" min="0" max="23" value="${escapeHtml(b.hour ?? '')}" /></label>
+      <label class="dp-lab">分<input class="dp-in" id="dp-minute" type="number" min="0" max="59" value="${escapeHtml(b.minute ?? '')}" /></label>
       <label class="dp-lab">性别
         <select class="dp-sel" id="dp-gender"><option ${b.gender !== '女' ? 'selected' : ''}>男</option><option ${b.gender === '女' ? 'selected' : ''}>女</option></select>
       </label>
@@ -62,10 +66,12 @@ function birthFields(b) {
     <input class="dp-in" id="dp-city" type="text" value="${escapeHtml(city)}" placeholder="例：北京 / shanghai" autocomplete="off" />
     <div class="dp-cityhits" id="dp-cityhits">${cityHitHtml(S.cityHits)}</div>
     <div class="dp-grid2">
-      <label class="dp-lab">东经<input class="dp-in" id="dp-lon" type="number" step="0.0001" value="${b.longitude ?? ''}" /></label>
-      <label class="dp-lab">北纬<input class="dp-in" id="dp-lat" type="number" step="0.0001" value="${b.latitude ?? ''}" /></label>
+      <label class="dp-lab">东经<input class="dp-in" id="dp-lon" type="number" step="0.0001" value="${escapeHtml(b.longitude ?? '')}" /></label>
+      <label class="dp-lab">北纬<input class="dp-in" id="dp-lat" type="number" step="0.0001" value="${escapeHtml(b.latitude ?? '')}" /></label>
     </div>
-    <p class="dp-tip">另行录入必须给出出生地。时区与真太阳时按此地计算，不会暗用沈阳。</p>`;
+    <label class="dp-lab"><input id="dp-solar" type="checkbox" ${b.trueSolarTime !== false ? 'checked' : ''}/> 真太阳时</label>
+    <label class="dp-lab">晚子时换日<select class="dp-sel" id="dp-zimode"><option value="23" ${b.lateZiMode !== '00' ? 'selected' : ''}>23 点</option><option value="00" ${b.lateZiMode === '00' ? 'selected' : ''}>0 点</option></select></label>
+    <p class="dp-tip">另行录入必须给出出生地，城市和经纬度须一致；不会暗用沈阳。</p>`;
 }
 
 function cityHitHtml(hits) {
@@ -82,10 +88,12 @@ function intentChip(q, override) {
       <option value="">自动判定</option>
       ${OMEN_DOMAINS.map((x) => `<option value="${x.id}" ${override === x.id ? 'selected' : ''}>${x.domain}</option>`).join('')}
     </select>
+    ${d.note ? `<span role="status">${escapeHtml(d.note)}</span>` : ''}
   </div>`;
 }
 
 function formHtml() {
+  if (S.historyRecord) return '<p class="dp-tip">正在只读回看历史记录，不会重算或重抽。</p><button class="btn" id="dp-new" type="button">开始新起盘</button>';
   const saved = natalBirthFromState();
   const custom = S.customBirth || saved;
   if (S.mode === 'natal') {
@@ -104,12 +112,13 @@ function formHtml() {
       <p class="dp-tip" id="dp-tip">命盘由出生时刻与出生地而定。点下去才排盘，不预先出结果。</p>
     </div>`;
   }
+  const moment=toLocalInputValue(nowDate());
   return `<div class="dp-form" data-mode="omen">
     <label class="dp-lab" for="dp-q">所问之事</label>
     <textarea class="dp-ta" id="dp-q" maxlength="80" placeholder="例：这周内这笔款能不能到账">${escapeHtml(S.question)}</textarea>
     ${intentChip(S.question, S.domainOverride)}
     <label class="dp-lab" for="dp-at">锁定占问时刻</label>
-    <input class="dp-in" id="dp-at" type="datetime-local" value="${toLocalInputValue(nowDate())}" />
+    <input class="dp-in" id="dp-at" type="datetime-local" value="${escapeHtml(moment)}" />
     <div class="dp-row">
       <button class="btn" id="dp-now" type="button">此刻</button>
       <button class="btn btn-primary" id="dp-go" type="button">锁定时刻 · 亲手起盘</button>
@@ -125,38 +134,66 @@ function matrixHtml(matrix) {
   return `<div class="dp-tablewrap"><table class="dp-table"><thead><tr><th>维度</th>${heads}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+function inputLabel(r) {
+  const i = r.input || {};
+  if (r.mode === 'natal') {
+    const b = i.birth || {};
+    return `命盘 · ${b.name || '历史未记录人物'} · ${b.place || b.city || '地点未记录'} · ${b.year ?? '—'}-${b.month ?? '—'}-${b.day ?? '—'} ${b.hour ?? '—'}:${String(b.minute ?? '—').padStart(2,'0')} · ${i.topicName || ''}`;
+  }
+  return `问事 · ${i.question || '旧记录未载问题'} · ${i.domain || '领域未记录'} · ${i.local || i.at || '占时未记录'} · ${i.place || '地点未记录'}`;
+}
+function weightHtml(r) {
+  const cov = r.synthesis?.coverage || coverageOf(r.charts, r.mode === 'omen' ? 8 : 4);
+  const syn = r.synthesis || {}, c = syn.consensus || {}, w = syn.weighted || {};
+  if (r.ruleVersion !== RULE_VERSION) return '';
+  const counts = c.counts || {};
+  return `<section class="bh-fold" id="dp-weight-detail"><b>有效覆盖 ${cov.valid}/${cov.total}</b>
+    <p>${escapeHtml(c.label || '无结论')}；顺 ${counts.yes ?? 0} / 阻 ${counts.no ?? 0} / 平 ${counts.flat ?? 0}。</p>
+    <p>缺项：${escapeHtml(cov.missing.map(m=>m.name + '：' + m.reason).join('；') || '无')}</p>
+    <p>加权：${w.ok ? escapeHtml(w.label + '（' + w.score + '）') : '有效加权盘不足'}。票数仅按有效盘计；加权依归一权重，方向可不同。权重为自建惯例，不是现实成功率。</p>
+    ${w.ok ? `<ul>${w.used.map(u=>`<li>${escapeHtml(u.name || u.key)}：档位 ${u.level} · 有效权重 ${(u.normalizedWeight*100).toFixed(1)}% · 贡献 ${u.contribution.toFixed(3)}</li>`).join('')}</ul>` : ''}
+    <p>规则版本：${escapeHtml(r.ruleVersion)}。该候选权重与网页基线不同，准确性尚无独立验证。</p></section>`;
+}
 function resultHtml(r) {
   if (!r) return '';
   const syn = r.synthesis || {};
-  const reading = r.reading || {};
+  const legacy = r.ruleVersion !== RULE_VERSION;
+  const reading = snapshotReading(r);
   const diagnosis = (reading.diagnosis || []).map((d) => `<article class="bh-diag" data-kind="${escapeHtml(d.kind)}"><h3>${escapeHtml(d.title)}</h3><p>${escapeHtml(d.text)}</p></article>`).join('');
-  const cards = (r.charts || []).map((c) => `<article class="dp-card ${c.ok ? '' : 'off'}" data-pan="${escapeHtml(c.key)}" data-role="${escapeHtml(c.role || '')}">
-    <h3>${escapeHtml(c.name)}${lvTag(c.level, c.inconclusive)}<em>${c.role === 'primary' ? '主盘' : '辅盘'}</em></h3>
+  const cards = uniqueSignals(r.charts).map((c) => `<article class="dp-card ${c.ok ? '' : 'off'}" data-pan="${escapeHtml(c.key)}" data-role="${escapeHtml(c.role || '')}">
+    <h3>${escapeHtml(c.name)}${lvTag(c.level, !isVoting(c) || legacy)}<em>${c.role === 'primary' ? '主盘' : '辅盘'}</em></h3>
     <div>${escapeHtml(c.headline || '')}</div>
     <ul class="dp-facts">${(c.facts || []).map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>
     ${c.source ? `<p class="dp-src">出处：${escapeHtml(c.source)}</p>` : ''}
   </article>`).join('');
   const warns = (r.warnings || []).map((w) => `<li>${escapeHtml(w)}</li>`).join('');
   return `
+    <header class="dp-sec" id="dp-result-owner"><b>${escapeHtml(inputLabel(r))}</b></header>
+    ${S.historyRecord ? `<p class="dp-tip">历史回看 · 保存于 ${escapeHtml(new Date(S.historyRecord.at).toISOString())}（UTC）</p>` : ''}
+    ${S.pendingSave ? '<p class="dp-tip err" role="status">未保存：本机历史写入失败；结果可复制或下载。</p><button class="btn" id="dp-retry-save" type="button">重试保存（不重抽）</button>' : ''}
     <section class="bh-hero" id="duopan-merge">
-      <div class="bh-hero-inst">${instrumentSvg(r)}</div>
+      <div class="bh-hero-inst">${legacy ? '' : instrumentSvg(r)}</div>
       <div class="bh-hero-read">
         <div class="dp-k">综合断语</div>
         <p class="bh-verdict">${escapeHtml(reading.headline || '—')}</p>
         <p class="bh-basis">${escapeHtml(reading.basis || '')}</p>
         <p class="bh-action">${escapeHtml(reading.action || '')}</p>
-        ${dimStrip(r)}
+        ${legacy ? '' : dimStrip(r)}
       </div>
     </section>
+    ${weightHtml(r)}
+    ${legacy ? '' : `<section class="dp-tip" id="dp-limits">不能由盘面确定现实结果。医疗、投资或其他重大决策不能以占断替代现实证据和专业判断；请核实事实、风险和可逆选项。</section>`}
     <div class="dp-sec"><b>分歧与共识</b><i>按根因归类，不铺盘对表</i></div>
     <div class="bh-diags">${diagnosis}</div>
     ${warns ? `<ul class="dp-warns">${warns}</ul>` : ''}
     <details class="bh-fold">
       <summary>各盘明细与对照矩阵</summary>
-      ${matrixHtml(syn.matrix)}
+      ${legacy ? '<p>旧版快照的综合矩阵不按当前规则展示；原始记录可下载。</p>' : matrixHtml(syn.matrix)}
       <div class="dp-cards">${cards}</div>
+      ${!legacy && syn.disagreements?.pairs?.length ? `<details><summary>原盘分歧明细（${syn.disagreements.pairs.length} 对）</summary><ul>${syn.disagreements.pairs.map(p=>`<li>${escapeHtml(p.text)}</li>`).join('')}</ul></details>` : ''}
     </details>
     <div class="dp-row bh-packrow">
+      <p class="dp-tip">解盘包含所问之事、占时及出生资料（如适用），请确认后再分享。</p>
       <button class="btn" id="dp-copy" type="button">复制 AI 解盘包</button>
       <button class="btn" id="dp-down" type="button">下载 JSON</button>
     </div>
@@ -167,11 +204,9 @@ function historyHtml() {
   const list = listHistory();
   if (!list.length) return '<p class="dp-tip">还没有和参记录。</p>';
   return `<div class="dp-hist">${list.map((h) => {
-    const title = h.mode === 'natal'
-      ? `命盘 · ${(h.result.input && h.result.input.topicName) || ''}`
-      : `问事 · ${(h.result.input && h.result.input.question) || ''}`;
+    const title = inputLabel(h.result) + (h.result.ruleVersion !== RULE_VERSION ? ' · 旧版快照' : '');
     const t = new Date(h.at);
-    return `<div class="dp-hitem"><span>${escapeHtml(title)}<br /><small>${t.toLocaleString()}</small></span>
+    return `<div class="dp-hitem"><span>${escapeHtml(title)}<br /><small>${escapeHtml(Number.isFinite(t.getTime()) ? t.toISOString() + '（UTC 保存时间）' : '保存时间未记录')}</small></span>
       <button type="button" data-hid="${escapeHtml(h.id)}">回看</button></div>`;
   }).join('')}</div>`;
 }
@@ -196,8 +231,8 @@ function pageHtml() {
 function readBirth(host) {
   const mode = (host.querySelector('#dp-birth-mode') || {}).value || 'saved';
   S.birthMode = mode;
-  if (mode !== 'custom') return natalBirthFromState();
-  const num = (id) => Number((host.querySelector(id) || {}).value);
+  if (mode !== 'custom') return { ...natalBirthFromState(), name: '已保存出生配置' };
+  const num = (id) => (host.querySelector(id) || {}).value ?? '';
   const city = ((host.querySelector('#dp-city') || {}).value || '').trim();
   const birth = {
     year: num('#dp-year'), month: num('#dp-month'), day: num('#dp-day'),
@@ -205,6 +240,9 @@ function readBirth(host) {
     gender: (host.querySelector('#dp-gender') || {}).value === '女' ? '女' : '男',
     city,
     place: city,
+    name: ((host.querySelector('#dp-name') || {}).value || '').trim(),
+    trueSolarTime: !!host.querySelector('#dp-solar')?.checked,
+    lateZiMode: host.querySelector('#dp-zimode')?.value || '23',
     longitude: num('#dp-lon'),
     latitude: num('#dp-lat'),
   };
@@ -212,20 +250,42 @@ function readBirth(host) {
   return birth;
 }
 
-function persist(result) {
+function updatePack(result) {
   const pack = buildHeCanPack(result);
   S.packText = `${renderPackText(pack)}\n\n${renderPackJson(pack)}`;
-  const hex = [0, 1, 2, 3].map(() => randomInt(256).toString(16).padStart(2, '0')).join('');
-  saveHistory({
-    id: newHistoryId(Date.now(), hex),
-    mode: result.mode,
-    at: Date.now(),
-    result,
-  });
+}
+function renderResults(host) {
+  const box = host.querySelector('#dp-result');
+  const hist = host.querySelector('#dp-hist');
+  if (box) box.innerHTML = resultHtml(S.result);
+  if (hist) hist.innerHTML = historyHtml();
+}
+function invalidate(host) {
+  S.result = null;
+  S.packText = '';
+  S.historyRecord = null;
+  S.pendingSave = null;
+  const box = host.querySelector('#dp-result');
+  if (box) box.innerHTML = '';
+  const tip=host.querySelector('#dp-tip'); if(tip){tip.textContent='本次输入已修改，请重新起盘。';tip.className='dp-tip';}
+}
+function persist(host) {
+  try {
+    saveHistory(S.pendingSave);
+    S.pendingSave = null;
+    const tip = host.querySelector('#dp-tip');
+    if (tip) { tip.textContent = '已起盘。结果写入本机历史。'; tip.className = 'dp-tip'; }
+  } catch {
+    const tip = host.querySelector('#dp-tip');
+    if (tip) { tip.textContent = '已起盘，但未保存。可重试保存，不会重抽。'; tip.className = 'dp-tip err'; }
+  }
+  renderResults(host);
 }
 
 function run(host) {
   const tip = host.querySelector('#dp-tip');
+  invalidate(host);
+  host.querySelectorAll('[aria-invalid=true]').forEach(el=>el.removeAttribute('aria-invalid'));
   try {
     let result;
     if (S.mode === 'natal') {
@@ -236,18 +296,23 @@ function run(host) {
       S.question = q;
       S.domainOverride = (host.querySelector('#dp-domain') || {}).value || '';
       const at = parseLocalDateTime((host.querySelector('#dp-at') || {}).value);
-      if (!at) throw new Error('时刻无法识别');
+      if (!at) { const err = new Error('占问时刻无法识别'); err.field = 'at'; throw err; }
       result = runOmenHeCan({ question: q, at, domainOverride: S.domainOverride || undefined });
     }
+    updatePack(result);
     S.result = result;
-    persist(result);
-    const box = host.querySelector('#dp-result');
-    const hist = host.querySelector('#dp-hist');
-    if (box) box.innerHTML = resultHtml(result);
-    if (hist) hist.innerHTML = historyHtml();
-    if (tip) { tip.textContent = '已起盘。结果写入本机历史。'; tip.className = 'dp-tip'; }
+    const now = Date.now();
+    // 保存标识与业务起盘随机源解耦，重试始终复用同一快照与标识。
+    let id;
+    do { id = newHistoryId(now,(++S.saveSeq).toString(16).padStart(8,'0')); } while (getHistory(id));
+    S.pendingSave = {id, mode: result.mode, at: now, result};
+    renderResults(host);
+    persist(host);
   } catch (e) {
-    if (tip) { tip.textContent = e.message || String(e); tip.className = 'dp-tip err'; }
+    if (S.result) renderResults(host);
+    else invalidate(host);
+    if (e.field) { const input = host.querySelector('#dp-' + e.field); if (input) { input.setAttribute('aria-invalid','true'); input.focus(); } }
+    if (tip) { tip.textContent = (S.result ? '结果已起但未保存：' : '本次未起盘：') + (e.message || String(e)); tip.className = 'dp-tip err'; }
   }
 }
 
@@ -280,24 +345,28 @@ export function initDuoPan(root = document) {
     const tab = e.target.closest && e.target.closest('.dp-tab');
     if (tab) {
       S.mode = tab.dataset.mode === 'omen' ? 'omen' : 'natal';
-      S.result = null;
-      S.packText = '';
+      invalidate(host);
       host.innerHTML = pageHtml();
       return;
     }
+    if (e.target.id === 'dp-new') { invalidate(host); host.innerHTML = pageHtml(); return; }
     if (e.target.id === 'dp-now') {
+      invalidate(host);
       const at = host.querySelector('#dp-at');
       if (at) at.value = toLocalInputValue(nowDate());
       return;
     }
     if (e.target.id === 'dp-go') { run(host); return; }
+    if (e.target.id === 'dp-retry-save' && S.pendingSave) { persist(host); return; }
     if (e.target.id === 'dp-copy') {
+      if (!S.result || !S.packText) return;
       try { await copyText(S.packText); toast('解盘包已复制'); } catch { toast('复制失败'); }
       return;
     }
     if (e.target.id === 'dp-down') { downloadJson(); return; }
     const cityBtn = e.target.closest && e.target.closest('[data-city]');
     if (cityBtn) {
+      invalidate(host);
       const city = host.querySelector('#dp-city');
       const lon = host.querySelector('#dp-lon');
       const lat = host.querySelector('#dp-lat');
@@ -313,14 +382,18 @@ export function initDuoPan(root = document) {
     if (hid) {
       const rec = getHistory(hid.dataset.hid);
       if (!rec) return;
+      invalidate(host);
       S.mode = rec.mode;
       S.result = rec.result;
-      const pack = buildHeCanPack(rec.result);
-      S.packText = `${renderPackText(pack)}\n\n${renderPackJson(pack)}`;
+      S.historyRecord = rec;
+      if (rec.mode === 'natal') { S.birthMode='custom'; S.customBirth=rec.result.input?.birth || null; S.topic=rec.result.input?.topic || 'overall'; }
+      else { S.question=rec.result.input?.question || ''; S.domainOverride=rec.result.input?.domainId || ''; }
+      updatePack(rec.result);
       host.innerHTML = pageHtml();
     }
   });
   host.addEventListener('change', (e) => {
+    if (e.target.closest('.dp-form')) invalidate(host);
     if (e.target.id === 'dp-birth-mode') {
       S.birthMode = e.target.value;
       const box = host.querySelector('#dp-birth-custom');
@@ -332,8 +405,11 @@ export function initDuoPan(root = document) {
     }
   });
   host.addEventListener('input', (e) => {
+    if (e.target.closest('.dp-form')) invalidate(host);
     if (e.target.id === 'dp-q') refreshIntent(host);
     if (e.target.id === 'dp-city') {
+      // 城市文字变化，旧坐标不再属于该城市；显式重新选择或输入。
+      for (const id of ['#dp-lon', '#dp-lat']) { const el=host.querySelector(id); if (el) el.value=''; }
       S.cityHits = searchCity(e.target.value, 8);
       const hits = host.querySelector('#dp-cityhits');
       if (hits) hits.innerHTML = cityHitHtml(S.cityHits);

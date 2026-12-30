@@ -4,7 +4,7 @@
 // 对外：buildReading。
 // 副作用：无。
 
-import { LEVEL_ZH, STANCE_ZH, isVoting, stanceOf } from './consensus.js?v=137';
+import { LEVEL_ZH, STANCE_ZH, isVoting, stanceOf, uniqueSignals } from './consensus.js?v=139';
 
 function nameOf(charts, key) {
   const c = (charts || []).find((x) => x.key === key);
@@ -29,11 +29,11 @@ function supportCharts(charts, roles) {
  * 分歧根因：按主辅、时间簇、过程/结果来归类，而不是罗列 N×N 盘对。
  */
 export function diagnoseDivergence(result) {
-  const charts = result.charts || [];
+  const charts = uniqueSignals(result.charts);
   const roles = result.roles || {};
   const cards = [];
   const voting = charts.filter(isVoting);
-  const silent = charts.filter((c) => c.inconclusive || c.ok === false);
+  const silent = charts.filter((c) => !isVoting(c));
 
   if (silent.length) {
     cards.push({
@@ -108,17 +108,21 @@ export function diagnoseDivergence(result) {
       text: `有效盘未形成一边倒。主要对立在 ${pairs.slice(0, 2).map((p) => `${p.a}与${p.b}`).join('、')}。宜回到主盘原局，不宜只取加权分。`,
     });
   }
-  if (!cards.length) {
+  if (!cards.length && voting.length >= 2) {
     cards.push({
       kind: 'align',
       title: '未见方向对打',
       text: '有效盘没有出现顺与阻正面相撞。仍须分维度看阻碍与应期，不可把「平」当成已经问完。',
     });
   }
+  if (voting.length < 2) cards.push({kind:'insufficient',title:'有效盘不足',text:'少于两盘，不作多盘共识或综合倾向。'});
   return cards;
 }
 
 function actionLine(result) {
+  const limits = result.input && result.input.intentLimits;
+  if (limits && limits.option) return limits.note;
+  if (!result.synthesis?.weighted?.ok) return '有效盘不足，不作综合行动建议。';
   const dims = result.synthesis && result.synthesis.dimensions;
   if (result.mode === 'omen') {
     const act = dims && dims.action;
@@ -144,7 +148,7 @@ function actionLine(result) {
 }
 
 export function buildReading(result) {
-  const charts = result.charts || [];
+  const charts = uniqueSignals(result.charts);
   const syn = result.synthesis || {};
   const roles = result.roles || {};
   const diagnosis = diagnoseDivergence(result);
@@ -161,7 +165,7 @@ export function buildReading(result) {
     headline = '有效盘不足，本次不作综合加权。请回到各盘原局。';
   } else if (result.mode === 'omen') {
     const outcome = syn.dimensions && syn.dimensions.outcome;
-    const outcomeTxt = outcome && outcome.ok ? outcome.label : weighted.label;
+    const outcomeTxt = outcome && outcome.ok ? outcome.label : '依据不足';
     const leadTxt = lead ? `${lead.name}看${LEVEL_ZH[lead.level]}` : '主盘未立';
     headline = `所问「${topic}」，综合倾向「${weighted.label}」。最终成败落在「${outcomeTxt}」。${leadTxt}，此为第一依据。`;
   } else {

@@ -192,6 +192,7 @@ for (const name of fs.readdirSync(hecanDir)) {
 {
   const fake = {
     mode: 'natal',
+    ruleVersion: consensus.RULE_VERSION,
     input: { topic: 'career' },
     charts: [{ key: 'bazi', name: '八字', ok: true, level: 1, stance: 'yes', headline: '日主偏旺', facts: ['四柱'] }],
     synthesis: consensus.synthesize(
@@ -202,7 +203,7 @@ for (const name of fs.readdirSync(hecanDir)) {
     advice: ['只看格局'],
   };
   const p = pack.buildHeCanPack(fake);
-  ok(p.kind === 'qintian.hecan.pack' && p.schema === 2, '解盘包带 schema 与 kind');
+  ok(p.kind === 'qintian.hecan.pack' && p.schema === 3, '解盘包带 schema 与 kind');
   const text = pack.renderPackText(p);
   ok(text.includes('八字') && text.includes('命盘和参'), '解盘包文本含模式与盘名');
   ok(text.includes('给外部模型的读法') && p.prompt, '解盘包含多维综合提示');
@@ -278,6 +279,7 @@ for (const name of fs.readdirSync(hecanDir)) {
   ok(r1.charts.filter((c) => c.ok).length >= 6, '问事至少六盘成功', r1.charts.filter((c) => !c.ok).map((c) => `${c.key}:${(c.facts || [])[0]}`).join(' | '));
   ok(r1.synthesis.consensus && r1.warnings, '问事输出共识与预警字段');
   ok(r1.trng && r1.trng.source, '问事记录随机源');
+  ok(r1.draws?.liuyao.tosses.length===6 && r1.draws?.tarot.length===3 && r1.draws?.geomancy.attempts.length>=1 && r1.draws?.tibet.length===3, 'D03 四种随机盘原抽取保存，不靠重抽复现');
 
   const r2 = omen.runOmenHeCan({ question: '这周内这笔款能不能到账', at, geo, gender: '男' });
   const timeKeys = ['qimen', 'meihua', 'xiaoliuren', 'daliuren'];
@@ -290,6 +292,9 @@ for (const name of fs.readdirSync(hecanDir)) {
   ok(pack.renderPackText(packO).includes('一事一占'), '问事结果可导出解盘包');
   ok(r1.reading && r1.reading.headline, '问事给出综合断语');
   ok(r1.synthesis.matrix.rows.map((row) => row.id).join(',') === 'outcome,obstacle,action,timing', '问事四维度：成败/阻碍/动守/应期');
+  ok(['meihua','daliuren'].every(key=>r1.charts.find(c=>c.key===key).dims.action==null),'B07 梅花/大六壬无独立行动档位时留空');
+  const opts=omen.runOmenHeCan({question:'拒绝调岗',at,geo,domainOverride:'career'});
+  ok(opts.input.intentLimits.option && opts.charts.every(c=>!c.advice) && /不能区分互斥选项/.test(opts.reading.action),'A06 互斥题只给无法区分提示，勿生成相反行动');
 }
 
 // ---------- 六爻用神实读：30+ 抽不得全平 ----------
@@ -323,6 +328,50 @@ for (const name of fs.readdirSync(hecanDir)) {
   ok(w.ok && w.used.length === 2 && w.used.every((u) => u.key === 'a' || u.key === 'b'), '无结论盘不参加加权', JSON.stringify(w.used));
 }
 
+// Audit regressions: C01 / C03 / C04 / C07 / A02 / A03 / A05 / A06 / B07 / D03.
+{
+  const keys=['a','b','c','d','e','f','g','h'];
+  const sigs=keys.map((k,i)=>({key:k,name:k,ok:i===0,level:i===0?1:-2,inconclusive:i!==0,dims:{outcome:2}}));
+  const c=consensus.consensusOf(sigs);
+  ok(!c.ok && /仅 1 盘/.test(c.label) && c.coverage.valid===1 && c.coverage.total===8,'C01 仅单盘不成共识、覆盖 1/8');
+  ok(!consensus.consensusOf(sigs.slice(1)).ok,'C01 全失败无共识');
+  const m=consensus.matrixOf(sigs,[{id:'outcome',name:'成败'}]); ok(m.rows[0].cells[1].level===null && m.rows[0].consensus.n===1,'C03 失败盘历史维度不得计入矩阵');
+  ok(!consensus.weightedOf(sigs,{a:1,b:1}).ok,'C01 单盘不作加权综合');
+  const two=[{key:'a',ok:true,level:2,dims:{outcome:2}},{key:'b',ok:true,level:-1,dims:{outcome:-1}}];
+  const w={a:1,b:4};
+  const normal=consensus.weightedOf(two,w);
+  const dup=consensus.weightedOf([two[0],...two],w);
+  const rev=consensus.weightedOf([...two,two[0]].reverse(),w);
+  ok(normal.score===dup.score && dup.score===rev.score && dup.used.length===2,'C07 重复盘不额外计权、重排不变');
+  ok(dup.used.every(x=>Number.isFinite(x.contribution)&&Number.isFinite(x.normalizedWeight)),'C04 显示有效归一权重与贡献');
+  const c04=Object.keys(omen.OMEN_WEIGHTS.outcome).map(key=>({key,ok:true,level:['liuyao','qimen','daliuren'].includes(key)?-2:1}));
+  const c04syn=consensus.synthesize(c04,{weights:omen.OMEN_WEIGHTS.outcome,dimensions:consensus.OMEN_DIMS,clusters:omen.OMEN_CLUSTERS});
+  ok(c04syn.consensus.counts.yes===5 && c04syn.weighted.score===-0.705,'C04 候选五顺三阻、加权 -0.705 的独立算术锚点');
+  ok(Math.abs(c04syn.weighted.used.reduce((sum,x)=>sum+x.contribution,0) - (-0.62 / 0.88))<1e-9,'C04 权重贡献精确复算');
+  const conflict={...two[0],level:-2};
+  ok(consensus.consensusOf([conflict,...two]).n===1 && consensus.consensusOf([...two,conflict]).n===1,'C07 冲突重复不因顺序变结果');
+}
+{
+  const b={year:2024,month:2,day:29,hour:12,minute:0,longitude:0,latitude:0,city:'测试地'};
+  ok(natal.normalizeBirth(b).day===29,'A03 合法闰日、显式零分/零经纬度可用');
+  for(const [delta,field] of [[{hour:''},'hour'],[{day:30},'day'],[{hour:24},'hour'],[{minute:61},'minute'],[{longitude:''},'lon'],[{city:''},'city']]) {
+    let error;try{natal.normalizeBirth({...b,...delta})}catch(e){error=e}
+    ok(error?.field===field,'A03/A02 拒绝非法出生字段 '+field);
+  }
+  ok(intent.domainOf('他明天去医院复查').domain==='疾病' && intent.domainOf('她出行').domain==='行人','A04 不因人称误判感情');
+  const compound=intent.domainOf('换工作能否加薪，是否搬家');
+  ok(compound.compound && compound.auto,'A05 提示拆分或确认多领域');
+  let blocked=false;try{omen.runOmenHeCan({question:'换工作能否加薪，是否搬家'})}catch(e){blocked=true}
+  ok(blocked,'A05 未确认主领域不抽盘');
+  ok(intent.domainOf('接受调岗').option && intent.domainOf('拒绝调岗').option,'A06 两种互斥选项明确无法区分');
+}
+{
+  const old={mode:'omen',input:{question:'历史问事',at:'2026-12-29T00:00:00Z'},charts:[],synthesis:{consensus:{label:'旧档'}}};
+  const before=JSON.stringify(old);
+  const p=pack.buildHeCanPack(old);
+  ok(p.legacySnapshot && p.originalSnapshot.input.question==='历史问事' && p.reading.headline.includes('旧版快照') && p.consensus===null,'D03 旧记录仅快照，原输入不动');
+  ok(JSON.stringify(old)===before,'D03 不篡改或重算旧记录');
+}
 fs.rmSync(tmp, { recursive: true, force: true });
 
 if (fails.length) {
