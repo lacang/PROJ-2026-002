@@ -286,8 +286,16 @@ try {
   ok(/^v\d+$/.test(alive.ver), '强刷后版本号重新渲染', alive.ver);
   ok(alive.btnEnabled, '刷新后按钮恢复可用（不是永久禁用）');
 
+  const entropyURLs = [
+    'https://qrng.anu.edu.au/API/jsonI.php?length=1024&type=uint8',
+    'https://www.random.org/integers/?num=1024&min=0&max=255&col=1&base=10&format=plain&rnd=new',
+  ];
+  const entropy = await ev('(()=>{const t=window.QintianjianTRNG;if(!t)return null;return t.randomIntWithAudit(6)})()');
+  const entropyOK=!!entropy && Number.isInteger(entropy.value) && entropy.value>=0 && entropy.value<6 && entropy.audit?.sources?.hardware===true;
+  ok(entropyOK,'刷新后真实硬件熵回执');
+  const knownEntropyError=t=>entropyOK && entropyURLs.some(url=>t.endsWith(url)) && /^\[network\] Failed to load resource: net::ERR_/.test(t);
   const realErrors = [...sess.consoleErrors, ...sess.exceptions.map((e) => e.text)]
-    .filter((t) => !/favicon|Failed to load resource.*404/i.test(t));
+    .filter((t) => !/favicon/i.test(t) && !knownEntropyError(t));
   ok(realErrors.length === 0, '无 console error', realErrors.slice(0, 3).join(' | '));
 
   // ---------------- J. 二次强刷仍然可用 ----------------

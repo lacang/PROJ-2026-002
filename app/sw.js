@@ -73,6 +73,9 @@ const ASSETS = [
   './js/tibetdata_dice.js?v=138',
   './js/verdicts.js?v=138',
   './js/xiaoliurenview.js?v=138',
+  // 首页 idle 预热的两张盘：入口也要进当前缓存；静态依赖已在核心壳。
+  './js/ziweiview.js?v=138',
+  './js/astroview.js?v=138',
   './css/hecan.css?v=138',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -115,18 +118,18 @@ function networkFirst(e) {
       }
       return res;
     })
-    .catch(() => caches.match(e.request).then((hit) => {
+    .catch(() => caches.open(CACHE).then(c => c.match(e.request)).then((hit) => {
       if (hit) return hit;
       // 只有导航请求才能回退到 index.html（单页应用的路由入口）；
       // JS/CSS 等非导航请求缓存未命中时返回网络错误，绝不能把 HTML 冒充脚本/样式。
-      if (e.request.mode === 'navigate') return caches.match('./index.html').then((page) => page || Response.error());
+      if (e.request.mode === 'navigate') return caches.open(CACHE).then(c => c.match('./index.html')).then((page) => page || Response.error());
       return Response.error();
     }));
 }
 
 // 静态资源缓存优先（牌图、贴图、three.js 等：第一次用到才落盘）
 function cacheFirst(e) {
-  return caches.match(e.request).then((hit) =>
+  return caches.open(CACHE).then(c => c.match(e.request)).then((hit) =>
     hit ||
     fetch(e.request).then((res) => {
       if (res.ok) {
@@ -137,6 +140,11 @@ function cacheFirst(e) {
     })
   );
 }
+
+// Read-only reply from the currently controlling worker; no app or user data.
+self.addEventListener('message', (e) => {
+  if (e.data === 'QINTIAN_SW_VERSION' && e.ports?.[0]) e.ports[0].postMessage(CACHE);
+});
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;

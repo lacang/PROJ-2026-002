@@ -1423,6 +1423,10 @@ export async function boot() {
   // 用户也不会先看到 200ms 空白。省流量模式下不预热，避免动用户的流量。
   const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
   idle(() => {
+    // On a first visit SW activation will intentionally reload the document.
+    // Don't start speculative imports on that soon-to-be-discarded page;
+    // after the reload the controlled page may prewarm as before.
+    if ('serviceWorker' in navigator && !navigator.serviceWorker.controller) return;
     const conn = navigator.connection || {};
     if (conn.saveData || /^(slow-)?2g$/.test(conn.effectiveType || '')) return;
     loadView('ziwei').catch(() => {});
