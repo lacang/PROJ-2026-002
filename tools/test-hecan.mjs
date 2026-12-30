@@ -65,6 +65,7 @@ const pack = await load('js/hecan/pack.js');
 const history = await load('js/hecan/history.js');
 const natal = await load('js/hecan/natal.js');
 const omen = await load('js/hecan/omen.js');
+const intent = await load('js/hecan/intent.js');
 
 // ---------- 源码红线 ----------
 const hecanDir = path.join(APP, 'js/hecan');
@@ -201,9 +202,10 @@ for (const name of fs.readdirSync(hecanDir)) {
     advice: ['只看格局'],
   };
   const p = pack.buildHeCanPack(fake);
-  ok(p.kind === 'qintian.hecan.pack' && p.schema === 1, '解盘包带 schema 与 kind');
+  ok(p.kind === 'qintian.hecan.pack' && p.schema === 2, '解盘包带 schema 与 kind');
   const text = pack.renderPackText(p);
   ok(text.includes('八字') && text.includes('命盘和参'), '解盘包文本含模式与盘名');
+  ok(text.includes('给外部模型的读法') && p.prompt, '解盘包含多维综合提示');
   const json = pack.renderPackJson(p);
   ok(JSON.parse(json).charts[0].key === 'bazi', '解盘包 JSON 可回读');
   let threw = false;
@@ -244,6 +246,21 @@ for (const name of fs.readdirSync(hecanDir)) {
   ok(JSON.stringify(a.charts.map((c) => c.level)) === JSON.stringify(b.charts.map((c) => c.level)), '同一出生与议题，命盘和参确定');
   const packN = pack.buildHeCanPack(a);
   ok(packN.charts.length === 4, '命盘结果可导出解盘包');
+  ok(a.reading && a.reading.headline, '命盘给出综合断语');
+  ok(a.synthesis.matrix.rows.map((r) => r.id).join(',') === 'innate,topic,luck', '命盘三维度：先天/领域/运势');
+  const vedic = a.charts.find((c) => c.key === 'vedic');
+  const vedicFacts = (vedic && vedic.facts || []).join(' ');
+  ok(vedicFacts.includes('罗睺') && !/当前大运 太阳/.test(vedicFacts), '1994-08-01 在 2026 当前大运不是出生大运太阳', vedicFacts);
+  const zw = a.charts.find((c) => c.key === 'ziwei');
+  ok(zw && /事业|官禄/.test(zw.headline || ''), '紫微事业卡摘要对准官禄，不套命宫总评', zw && zw.headline);
+}
+
+// ---------- 问意分类 ----------
+{
+  ok(intent.domainOf('其他事情怎么办').domain === '其他', '「其他事情怎么办」不因「他」误判感情');
+  ok(intent.domainOf('我心情不好能缓解吗').domain !== '感情', '「心情不好」不因「情」误判感情');
+  ok(intent.domainOf('夫妻关系会变好吗').domain === '感情', '「夫妻关系会变好吗」判感情');
+  ok(intent.domainOf('这周内这笔款能不能到账').domain === '财运', '到账问句判财运');
 }
 
 // ---------- 一事一占聚合 ----------
@@ -271,6 +288,39 @@ for (const name of fs.readdirSync(hecanDir)) {
   }
   const packO = pack.buildHeCanPack(r1);
   ok(pack.renderPackText(packO).includes('一事一占'), '问事结果可导出解盘包');
+  ok(r1.reading && r1.reading.headline, '问事给出综合断语');
+  ok(r1.synthesis.matrix.rows.map((row) => row.id).join(',') === 'outcome,obstacle,action,timing', '问事四维度：成败/阻碍/动守/应期');
+}
+
+// ---------- 六爻用神实读：30+ 抽不得全平 ----------
+{
+  const at = new Date(2026, 11, 29, 10, 30, 0);
+  const geo = { city: '沈阳', place: '辽宁沈阳', lat: 41.8057, lonEast: 123.4328, longitude: 123.4328, latitude: 41.8057 };
+  const levels = [];
+  let readYong = 0;
+  for (let i = 0; i < 32; i += 1) {
+    const r = omen.runOmenHeCan({ question: '这周内这笔款能不能到账', at, geo, gender: '男' });
+    const ly = r.charts.find((c) => c.key === 'liuyao');
+    if (ly && ly.ok && ly.level != null) levels.push(ly.level);
+    if (ly && (ly.facts || []).some((f) => /用神/.test(f))) readYong += 1;
+  }
+  ok(levels.length >= 30, '六爻至少 30 次给出有效档', `n=${levels.length}`);
+  ok(levels.some((lv) => lv !== 0), '六爻 30+ 抽不得全是平', `levels=${levels.join(',')}`);
+  ok(readYong >= 30, '六爻事实层读到用神', `readYong=${readYong}`);
+}
+
+// ---------- 无结论不参加投票 ----------
+{
+  const sigs = [
+    { key: 'a', name: '甲', level: 1, ok: true },
+    { key: 'b', name: '乙', level: 2, ok: true },
+    { key: 'c', name: '丙', level: 0, ok: false, inconclusive: true },
+    { key: 'd', name: '丁', level: null, ok: false, inconclusive: true },
+  ];
+  const c = consensus.consensusOf(sigs);
+  ok(c.n === 2 && c.stance === 'yes', '无结论盘不计入共识人数', JSON.stringify(c));
+  const w = consensus.weightedOf(sigs, { a: 0.5, b: 0.5, c: 0.5, d: 0.5 });
+  ok(w.ok && w.used.length === 2 && w.used.every((u) => u.key === 'a' || u.key === 'b'), '无结论盘不参加加权', JSON.stringify(w.used));
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

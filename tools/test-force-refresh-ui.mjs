@@ -287,7 +287,7 @@ try {
   ok(alive.btnEnabled, '刷新后按钮恢复可用（不是永久禁用）');
 
   const realErrors = [...sess.consoleErrors, ...sess.exceptions.map((e) => e.text)]
-    .filter((t) => !/favicon|Failed to load resource.*404/i.test(t));
+    .filter((t) => !/favicon|Failed to load resource.*404|qrng\.anu\.edu\.au|random\.org/i.test(t));
   ok(realErrors.length === 0, '无 console error', realErrors.slice(0, 3).join(' | '));
 
   // ---------------- J. 二次强刷仍然可用 ----------------

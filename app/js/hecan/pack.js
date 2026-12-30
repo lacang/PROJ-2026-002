@@ -4,7 +4,7 @@
 // 对外：PACK_SCHEMA / buildHeCanPack / renderPackText / renderPackJson。
 // 副作用：无。纯函数。
 
-export const PACK_SCHEMA = 1;
+export const PACK_SCHEMA = 2;
 
 function line(k, v) {
   return `${k}：${v == null || v === '' ? '—' : v}`;
@@ -18,6 +18,8 @@ export function buildHeCanPack(result) {
     key: c.key,
     name: c.name,
     ok: c.ok !== false,
+    inconclusive: !!c.inconclusive,
+    role: c.role || '',
     level: c.level,
     stance: c.stance,
     headline: c.headline || '',
@@ -26,20 +28,39 @@ export function buildHeCanPack(result) {
     timing: c.timing || '',
     advice: c.advice || '',
     source: c.source || '',
+    luck: c.luck || '',
   }));
+  const reading = result.reading || {};
   return {
     schema: PACK_SCHEMA,
     kind: 'qintian.hecan.pack',
     mode: result.mode,
     generatedFor: 'external-ai-reading',
-    disclaimer: '本包只交付钦天监已经算出的盘面事实与规则判断。请勿重新排盘；流派分歧并列，不作唯一真理。',
+    disclaimer: '本包只交付钦天监已经算出的盘面事实与规则判断。请勿重新排盘；流派分歧并列，不作唯一真理。无结论盘不得改写成「平」。',
+    prompt: [
+      '你是协助深读的外部模型。下面是钦天监已经排好的多盘事实与本地综合断语。',
+      '请按维度阅读：一事一占看最终成败 / 核心阻碍 / 宜动宜守 / 应期节奏；命盘看先天格局 / 所问领域 / 当下及近年运势。',
+      '主盘权重大于辅盘。时间盘（奇门、梅花、大六壬、小六壬）同锁一个时刻，不可当成四张独立选票。',
+      '无结论的盘请跳过，不要补一个吉凶。流派分歧并列，不要合成一个假口径。',
+      '先复述本地综合断语，再指出你同意或不同意的依据，最后给可执行的行动与应期，不要改盘。',
+    ].join(''),
     input: result.input || {},
     trng: result.trng || null,
+    roles: result.roles || {},
     charts,
+    reading: {
+      headline: reading.headline || '',
+      basis: reading.basis || '',
+      why: reading.why || '',
+      action: reading.action || '',
+      diagnosis: reading.diagnosis || [],
+    },
     consensus: result.synthesis && result.synthesis.consensus,
     disagreements: result.synthesis && result.synthesis.disagreements,
+    diagnosis: reading.diagnosis || [],
     matrix: result.synthesis && result.synthesis.matrix,
     weighted: result.synthesis && result.synthesis.weighted,
+    dimensions: result.synthesis && result.synthesis.dimensions,
     warnings: result.warnings || [],
     timing: result.timing || [],
     advice: result.advice || [],
@@ -57,27 +78,46 @@ export function renderPackText(pack) {
   L.push(line('模式', pack.mode === 'natal' ? '命盘和参' : '一事一占和参'));
   L.push(line('声明', pack.disclaimer));
   L.push('');
+  L.push('【给外部模型的读法】');
+  L.push(pack.prompt || '');
+  L.push('');
+  L.push('【本地综合断语】');
+  const rd = pack.reading || {};
+  L.push(rd.headline || '—');
+  if (rd.basis) L.push(line('第一依据', rd.basis));
+  if (rd.why) L.push(line('同异根因', rd.why));
+  if (rd.action) L.push(line('行动与应期', rd.action));
+  L.push('');
   L.push('【输入】');
   const inp = pack.input || {};
   Object.keys(inp).sort().forEach((k) => L.push(line(k, typeof inp[k] === 'object' ? JSON.stringify(inp[k]) : inp[k])));
   L.push('');
-  L.push('【各盘】');
+  L.push('【各盘信号】');
   for (const c of pack.charts || []) {
-    L.push(`- ${c.name}（${c.key}）${c.ok ? '' : ' · 未接入'}`);
-    L.push(`  档位 ${c.level} / 方向 ${c.stance}`);
+    const tag = c.inconclusive ? ' · 无结论' : (c.ok ? '' : ' · 未接入');
+    L.push(`- ${c.name}（${c.key}）${c.role ? ' · ' + c.role : ''}${tag}`);
+    L.push(`  档位 ${c.level == null ? '—' : c.level} / 方向 ${c.stance}`);
     if (c.headline) L.push(`  断语 ${c.headline}`);
     for (const f of c.facts || []) L.push(`  · ${f}`);
+    const dimKeys = Object.keys(c.dims || {});
+    if (dimKeys.length) L.push(`  维度 ${dimKeys.map((k) => `${k}=${c.dims[k] == null ? '—' : c.dims[k]}`).join(' ')}`);
     if (c.timing) L.push(`  应期 ${c.timing}`);
     if (c.advice) L.push(`  建议 ${c.advice}`);
     if (c.source) L.push(`  出处 ${c.source}`);
   }
   L.push('');
+  L.push('【分维加权】');
+  const dims = pack.dimensions || {};
+  Object.keys(dims).forEach((k) => {
+    const w = dims[k];
+    L.push(`- ${k}：${w && w.ok ? `${w.label}（${w.score}）` : '—'}`);
+  });
   L.push('【共识】');
   L.push(pack.consensus ? pack.consensus.label : '—');
-  L.push('【分歧】');
-  const pairs = (pack.disagreements && pack.disagreements.pairs) || [];
-  if (!pairs.length) L.push('无方向相反的盘对');
-  else pairs.forEach((p) => L.push(`- ${p.text}`));
+  L.push('【分歧根因】');
+  const diagnosis = pack.diagnosis || [];
+  if (!diagnosis.length) L.push('—');
+  else diagnosis.forEach((d) => L.push(`- ${d.title}：${d.text}`));
   L.push('【加权综合】');
   const w = pack.weighted;
   L.push(w && w.ok ? `${w.label}（加权分 ${w.score}）` : '未能加权');

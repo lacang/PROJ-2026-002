@@ -1,18 +1,20 @@
 // hecan/natal.js — 命盘多盘和参
-// 职责：同一出生信息并行排出八字 / 紫微 / 西方古典 / 吠陀，再按关注议题做对照。
+// 职责：同一出生信息并行排出八字 / 紫微 / 西方古典 / 吠陀，再按先天、所问领域、当下运势对照。
 // 底本：排盘走既有内核 paiBazi / paiZiwei / paipanXingpan / paipanVedic；
-//       总档复用 verdicts.js 的 judgeBazi / judgeZiwei / judgeAstro；
-//       分宫取象按《紫微斗数全书》十二宫、《果老星宗》人事宫、《印度占星》整宫人事，流派并列。
+//       行运用 liuNian / ziweiYunXian / guDianTuiYun 与吠陀 Vimshottari 实岁；
+//       总档复用 verdicts.js；分宫取象按《紫微斗数全书》三方四正、《果老星宗》人事宫、
+//       Jyotisha 整宫与功能吉凶，流派并列。
 // 对外：NATAL_TOPICS / NATAL_WEIGHTS / natalBirthFromState / runNatalHeCan。
-// 副作用：无。不改全局 panAt。
+// 副作用：无。不改全局 panAt。缺依据的盘记无结论，不编「平」。
 
 import {
-  paiZiwei, paipanXingpan, paipanVedic,
+  paiZiwei, paipanXingpan, paipanVedic, liuNian, ziweiYunXian, guDianTuiYun,
 } from '../../vendor/liuyao-core.js?v=137';
 import { paiBaziZi } from '../zischool.js?v=137';
 import { judgeBazi, judgeZiwei, judgeAstro } from '../verdicts.js?v=137';
 import { BIRTH, birthArgs } from '../state.js?v=137';
-import { stanceOf, synthesize } from './consensus.js?v=137';
+import { stanceOf, synthesize, NATAL_DIMS, NATAL_WEST_CLUSTER } from './consensus.js?v=137';
+import { buildReading } from './reading.js?v=137';
 
 export const NATAL_TOPICS = [
   { id: 'career', name: '事业' },
@@ -22,15 +24,8 @@ export const NATAL_TOPICS = [
   { id: 'overall', name: '综合' },
 ];
 
-export const NATAL_DIMS = [
-  { id: 'career', name: '事业' },
-  { id: 'wealth', name: '财运' },
-  { id: 'love', name: '感情' },
-  { id: 'health', name: '健康' },
-  { id: 'overall', name: '综合格局' },
-];
+export { NATAL_DIMS };
 
-/** 自建权重惯例：同一议题下各盘发言权。不是古籍原文，只用于加权综合。 */
 export const NATAL_WEIGHTS = {
   career: { bazi: 0.28, ziwei: 0.32, astro: 0.22, vedic: 0.18 },
   wealth: { bazi: 0.30, ziwei: 0.28, astro: 0.22, vedic: 0.20 },
@@ -39,13 +34,25 @@ export const NATAL_WEIGHTS = {
   overall: { bazi: 0.25, ziwei: 0.25, astro: 0.25, vedic: 0.25 },
 };
 
+export const NATAL_CLUSTERS = [{ keys: NATAL_WEST_CLUSTER, cap: 0.40 }];
+
 const ZW_PALACE = { career: '官禄', wealth: '财帛', love: '夫妻', health: '疾厄', overall: '命宫' };
 const HOUSE_OF = { career: 10, wealth: 2, love: 7, health: 6, overall: 1 };
 const BRIGHT_GOOD = { 庙: 2, 旺: 2, 得: 1, 利: 1 };
 const BRIGHT_BAD = { 陷: -2, 不: -1, 失: -1 };
+const ZW_SHA = ['擎羊', '陀罗', '火星', '铃星', '地空', '地劫'];
+const ZW_JI = ['左辅', '右弼', '天魁', '天钺', '文昌', '文曲', '禄存', '天马'];
 const CAI = new Set(['正财', '偏财']);
 const GUAN = new Set(['正官', '七杀', '偏官']);
 const YIN = new Set(['正印', '偏印']);
+const BI = new Set(['比肩', '劫财']);
+const SHI = new Set(['食神', '伤官']);
+const WX = ['木', '火', '土', '金', '水'];
+const SIGN_LORD = ['mars', 'venus', 'mercury', 'moon', 'sun', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'saturn', 'jupiter'];
+const YOGAKARAKA = {
+  0: null, 1: 'saturn', 2: null, 3: 'mars', 4: 'mars', 5: 'venus',
+  6: 'saturn', 7: null, 8: null, 9: 'venus', 10: 'venus', 11: 'mars',
+};
 
 function clampLevel(n) {
   if (n >= 2) return 2;
@@ -57,6 +64,26 @@ function clampLevel(n) {
 
 function topicOf(id) {
   return NATAL_TOPICS.some((t) => t.id === id) ? id : 'overall';
+}
+
+function asOfDate(opt) {
+  if (opt && opt.asOf instanceof Date && !Number.isNaN(opt.asOf.getTime())) return opt.asOf;
+  if (opt && opt.asOf) {
+    const d = new Date(opt.asOf);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  return new Date();
+}
+
+function ageYears(birth, asOf) {
+  let age = asOf.getFullYear() - birth.year;
+  const m = asOf.getMonth() + 1 - birth.month;
+  if (m < 0 || (m === 0 && asOf.getDate() < birth.day)) age -= 1;
+  return Math.max(0, age);
+}
+
+function xuSui(birth, asOf) {
+  return asOf.getFullYear() - birth.year + 1;
 }
 
 export function natalBirthFromState() {
@@ -84,62 +111,380 @@ export function normalizeBirth(raw) {
     throw new Error('出生时间不完整');
   }
   const gender = b.gender === '女' ? '女' : '男';
-  const longitude = Number(b.longitude ?? b.lonEast ?? BIRTH.longitude);
-  const latitude = Number(b.latitude ?? b.lat ?? BIRTH.latitude);
+  const longitude = Number(b.longitude ?? b.lonEast);
+  const latitude = Number(b.latitude ?? b.lat);
+  if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) {
+    throw new Error('请填写出生地经纬度，或从城市库选择出生地');
+  }
   return {
     year, month, day, hour, minute, gender, longitude, latitude,
     lonEast: longitude, lat: latitude,
-    city: b.city || BIRTH.city,
-    place: b.place || BIRTH.place,
+    city: b.city || '',
+    place: b.place || b.city || '',
     trueSolarTime: b.trueSolarTime !== false,
     lateZiMode: b.lateZiMode === '00' ? '00' : '23',
   };
 }
 
-function baziTopicLevel(bz, topic, overall) {
-  if (topic === 'overall') return overall;
-  const pillars = [bz.year, bz.month, bz.day, bz.time].filter(Boolean);
-  const gods = pillars.map((p) => p.ganTenGod).filter(Boolean);
-  const hit = (set) => gods.filter((g) => set.has(g)).length;
-  if (topic === 'wealth') return clampLevel(hit(CAI) - (hit(new Set(['比肩', '劫财'])) > 1 ? 1 : 0) + (overall > 0 ? 0 : -0));
-  if (topic === 'career') return clampLevel((hit(GUAN) ? 1 : 0) + (hit(YIN) ? 1 : 0) + (overall >= 0 ? 0 : -1));
-  if (topic === 'love') {
-    const want = bz.gender === '女' ? GUAN : CAI;
-    return clampLevel((hit(want) ? 1 : 0) + (hit(want) > 1 ? 1 : 0) - (hit(want) === 0 ? 1 : 0));
-  }
-  if (topic === 'health') return overall;
-  return overall;
+function failChart(key, name, err) {
+  return {
+    key, name, ok: false, inconclusive: true, level: null, stance: 'unknown',
+    headline: `${name}未能排出`, facts: [String(err && err.message ? err.message : err)],
+    dims: {}, source: '', role: 'primary',
+  };
 }
 
-function ziweiPalaceLevel(chart, palaceName) {
-  const p = (chart.palaces || []).find((x) => x.name === palaceName);
-  if (!p) return null;
+function silentChart(key, name, reason, source) {
+  return {
+    key, name, ok: false, inconclusive: true, level: null, stance: 'unknown',
+    headline: '无结论', facts: [reason], dims: {}, source: source || '', role: 'primary',
+  };
+}
+
+function chartSignal(key, name, level, headline, facts, dims, source, extra = {}) {
+  const ok = level != null;
+  return {
+    key, name, ok, inconclusive: !ok, level, stance: stanceOf(level),
+    headline, facts, dims, source, role: extra.role || 'primary',
+    luck: extra.luck || '',
+  };
+}
+
+function pillarsOf(bz) {
+  return [bz.year, bz.month, bz.day, bz.time].filter(Boolean);
+}
+
+function allTenGods(bz) {
+  const out = [];
+  for (const p of pillarsOf(bz)) {
+    if (p.ganTenGod && p.ganTenGod !== '日主') out.push(p.ganTenGod);
+    for (const h of p.hidden || []) if (h.tenGod) out.push(h.tenGod);
+  }
+  return out;
+}
+
+function countGods(gods, set) {
+  return gods.filter((g) => set.has(g)).length;
+}
+
+function baziStrengthLevel(bz) {
+  const v = judgeBazi(bz, {});
+  return v ? v.level : 0;
+}
+
+function xiJiOf(level) {
+  if (level >= 1) return { like: new Set([...CAI, ...GUAN, ...SHI]), hate: new Set([...YIN, ...BI]), tier: '偏旺' };
+  if (level <= -1) return { like: new Set([...YIN, ...BI]), hate: new Set([...CAI, ...GUAN, ...SHI]), tier: '偏弱' };
+  return { like: new Set(), hate: new Set(), tier: '中和' };
+}
+
+function wuXingBalance(bz) {
+  const cnt = bz.wuXingCount || {};
+  const vals = WX.map((w) => cnt[w] || 0);
+  const total = vals.reduce((a, b) => a + b, 0) || 1;
+  const max = Math.max(...vals);
+  const missing = WX.filter((w) => !cnt[w]);
+  const skew = max / total;
+  return { cnt, missing, skew, total };
+}
+
+function baziTopic(bz, topic, overall) {
+  const gods = allTenGods(bz);
+  const st = baziStrengthLevel(bz);
+  const pref = xiJiOf(st);
+  const hit = (set) => countGods(gods, set);
+  if (topic === 'overall') return { level: overall, note: `日主${pref.tier}` };
+
+  if (topic === 'wealth') {
+    const cai = hit(CAI);
+    const jie = hit(BI);
+    let s = 0;
+    if (cai >= 1) s += 1;
+    if (cai >= 3 && st <= -1) s -= 2;
+    else if (cai >= 2 && st >= 1) s += 1;
+    if (jie >= 2 && cai >= 1) s -= 1;
+    if (pref.like.has('正财') && cai) s += 1;
+    if (pref.hate.has('正财') && cai >= 2) s -= 1;
+    return { level: clampLevel(s), note: `财星${cai}、比劫${jie}，日主${pref.tier}，财须身能任` };
+  }
+
+  if (topic === 'career') {
+    const guan = hit(GUAN);
+    const yin = hit(YIN);
+    let s = 0;
+    if (guan) s += 1;
+    if (yin) s += 1;
+    if (guan >= 2 && st <= -1) s -= 1;
+    if (pref.like.has('正官') && guan) s += 1;
+    if (pref.hate.has('正官') && guan >= 2 && st <= -1) s -= 1;
+    return { level: clampLevel(s), note: `官杀${guan}、印${yin}，日主${pref.tier}` };
+  }
+
+  if (topic === 'love') {
+    const want = bz.gender === '女' ? GUAN : CAI;
+    const n = hit(want);
+    const dayHidden = (bz.day && bz.day.hidden) || [];
+    const palace = dayHidden.map((h) => h.tenGod);
+    const palaceHit = palace.some((g) => want.has(g));
+    let s = 0;
+    if (n) s += 1;
+    if (palaceHit) s += 1;
+    if (!n && !palaceHit) s -= 1;
+    if (n >= 3 && st <= -1) s -= 1;
+    const spouse = bz.gender === '女' ? '官杀' : '财星';
+    return { level: clampLevel(s), note: `配偶星（${spouse}）${n}见，日支夫妻宫${palaceHit ? '见配偶星' : '未见配偶星本气/藏干'}，日主${pref.tier}` };
+  }
+
+  if (topic === 'health') {
+    const bal = wuXingBalance(bz);
+    let s = 0;
+    if (bal.missing.length === 0 && bal.skew < 0.38) s += 1;
+    if (bal.missing.length >= 2) s -= 1;
+    if (bal.skew >= 0.45) s -= 1;
+    if (st >= 2 && bal.skew >= 0.4) s -= 1;
+    return { level: clampLevel(s), note: `五行${bal.missing.length ? '缺' + bal.missing.join('、') : '齐全'}，偏枯度${Math.round(bal.skew * 100)}%，身旺不等于健康` };
+  }
+  return { level: overall, note: '' };
+}
+
+function baziLuck(bz, asOf, birth) {
+  const year = asOf.getFullYear();
+  let ln;
+  try { ln = liuNian(bz, year); } catch { ln = null; }
+  const age = xuSui(birth, asOf);
+  const cur = bz.daYun && bz.daYun.list
+    ? bz.daYun.list.find((d) => age >= d.startAge && age <= d.endAge)
+    : null;
+  const st = baziStrengthLevel(bz);
+  const pref = xiJiOf(st);
   let s = 0;
-  const stars = p.majorStars || [];
-  if (!stars.length) s -= 0;
-  for (const st of stars) {
-    if (BRIGHT_GOOD[st.brightness]) s += BRIGHT_GOOD[st.brightness] > 1 ? 1 : 1;
+  const notes = [];
+  if (cur) {
+    notes.push(`大运${cur.ganZhi}（虚岁${cur.startAge}–${cur.endAge}）`);
+    const ganGod = ln && ln.daYun ? ln.daYun.ganTenGod : '';
+    if (ganGod && pref.like.has(ganGod)) s += 1;
+    if (ganGod && pref.hate.has(ganGod)) s -= 1;
+  }
+  if (ln) {
+    notes.push(`流年${ln.ganZhi}·${ln.ganTenGod}`);
+    if (pref.like.has(ln.ganTenGod)) s += 1;
+    if (pref.hate.has(ln.ganTenGod)) s -= 1;
+    if (ln.taiSui && ln.taiSui.kinds && ln.taiSui.kinds.includes('冲')) s -= 1;
+  }
+  if (!cur && !ln) return { level: null, note: '大运流年未能排出' };
+  return { level: clampLevel(s), note: notes.join('；') };
+}
+
+function palByName(chart, name) {
+  return (chart.palaces || []).find((x) => x.name === name);
+}
+function palByBranch(chart, br) {
+  return (chart.palaces || []).find((x) => x.earthlyBranch === br);
+}
+
+function ziweiPalaceScore(chart, palaceName) {
+  const p = palByName(chart, palaceName);
+  if (!p) return null;
+  const useEmpty = !!p.isEmpty;
+  const borrow = useEmpty ? palByBranch(chart, p.sanFang && p.sanFang.opposite) : null;
+  const starPal = useEmpty ? (borrow || p) : p;
+  const branches = [p.earthlyBranch, p.sanFang && p.sanFang.opposite, ...((p.sanFang && p.sanFang.sanhe) || [])].filter(Boolean);
+  let s = 0;
+  const notes = [];
+  for (const st of starPal.majorStars || []) {
+    if (BRIGHT_GOOD[st.brightness]) s += 1;
     if (BRIGHT_BAD[st.brightness]) s -= 1;
     if (st.mutagen === '禄' || st.mutagen === '权' || st.mutagen === '科') s += 1;
     if (st.mutagen === '忌') s -= 1;
   }
-  return clampLevel(s);
+  if (useEmpty) notes.push(`${palaceName}空宫，借对宫${borrow ? borrow.name : ''}`);
+  else notes.push(`${palaceName}坐${(p.majorStars || []).map((x) => x.name).join('、') || '无主星'}`);
+
+  let sha = 0; let ji = 0;
+  for (const br of branches) {
+    const q = palByBranch(chart, br);
+    if (!q) continue;
+    const stars = [...(q.majorStars || []), ...(q.minorStars || [])];
+    for (const st of stars) {
+      if (ZW_SHA.includes(st.name)) sha += 1;
+      if (ZW_JI.includes(st.name)) ji += 1;
+      if (st.mutagen === '忌' && (br === p.earthlyBranch || (p.sanFang && (br === p.sanFang.opposite || p.sanFang.sanhe.includes(br))))) s -= 1;
+      if ((st.mutagen === '禄' || st.mutagen === '权' || st.mutagen === '科')
+        && (br === p.earthlyBranch || (p.sanFang && (br === p.sanFang.opposite || p.sanFang.sanhe.includes(br))))) s += 1;
+    }
+  }
+  if (sha >= 2) s -= 1;
+  if (ji >= 3) s += 1;
+  notes.push(`三方四正煞${sha}、辅${ji}`);
+  return { level: clampLevel(s), note: notes.join('；'), palace: p };
 }
 
-function houseLevel(chart, houseNo, benefics, malefics) {
+function ziweiLuck(birth, asOf) {
+  try {
+    const y = ziweiYunXian(birth, { year: asOf.getFullYear(), month: asOf.getMonth() + 1, day: asOf.getDate() });
+    let s = 0;
+    const hua = (y.decadal && y.decadal.hua) || [];
+    for (const h of hua) {
+      if (h.mutagen === '忌' && (h.toPalaceName === '命宫' || h.toPalaceName === '官禄' || h.toPalaceName === '财帛')) s -= 1;
+      if ((h.mutagen === '禄' || h.mutagen === '权') && (h.toPalaceName === '命宫' || h.toPalaceName === '官禄')) s += 1;
+    }
+    const yearHua = (y.yearly && y.yearly.hua) || [];
+    if (yearHua.some((h) => h.mutagen === '忌' && h.toPalaceName === '命宫')) s -= 1;
+    return {
+      level: clampLevel(s),
+      note: `大限${y.decadal ? y.decadal.ganZhi + '入' + y.decadal.palaceName : '—'}；流年${y.yearly ? y.yearly.ganZhi : '—'}；虚岁${y.nominalAge}`,
+    };
+  } catch (e) {
+    return { level: null, note: String(e && e.message ? e.message : e) };
+  }
+}
+
+function angDist(a, b) {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+function westernAspects(chart) {
+  const ids = ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn'];
+  const bodies = chart.bodies || {};
+  const hits = [];
+  for (let i = 0; i < ids.length; i += 1) {
+    for (let j = i + 1; j < ids.length; j += 1) {
+      const A = bodies[ids[i]]; const B = bodies[ids[j]];
+      if (!A || !B) continue;
+      const d = angDist(A.dms.lon, B.dms.lon);
+      const table = [
+        { name: '合', deg: 0, orb: 8, hard: false },
+        { name: '六合', deg: 60, orb: 4, hard: false },
+        { name: '刑', deg: 90, orb: 6, hard: true },
+        { name: '拱', deg: 120, orb: 6, hard: false },
+        { name: '冲', deg: 180, orb: 8, hard: true },
+      ];
+      for (const asp of table) {
+        if (Math.abs(d - asp.deg) <= asp.orb) hits.push({ a: ids[i], b: ids[j], ...asp });
+      }
+    }
+  }
+  return hits;
+}
+
+function westernFunctional(chart, planet) {
+  const houses = (chart.houses || []).filter((h) => h.lord === planet).map((h) => h.house);
+  let s = 0;
+  if (houses.some((h) => [1, 5, 9].includes(h))) s += 1;
+  if (houses.some((h) => [6, 8, 12].includes(h))) s -= 1;
+  const day = chart.sect === '昼';
+  const ofDay = planet === 'sun' || planet === 'jupiter' || planet === 'saturn';
+  const ofNight = planet === 'moon' || planet === 'venus' || planet === 'mars';
+  if ((day && ofDay) || (!day && ofNight)) s += 0; // 得时只作事实，下面 sect 单独用
+  return { score: s, houses, inSect: (day && ofDay) || (!day && ofNight) };
+}
+
+function dignityScore(chart, id) {
+  const d = chart.dignities && chart.dignities[id];
+  if (!d) return 0;
+  if (typeof d.total === 'number') return d.total > 0 ? 1 : d.total < 0 ? -1 : 0;
+  return 0;
+}
+
+function westernHouse(chart, houseNo, topic) {
   const h = (chart.houses || []).find((x) => x.house === houseNo);
   if (!h) return null;
   let s = 0;
-  for (const id of h.bodies || []) {
-    if (benefics.has(id)) s += 1;
-    if (malefics.has(id)) s -= 1;
+  const notes = [];
+  const lord = h.lord;
+  s += dignityScore(chart, lord);
+  const fn = westernFunctional(chart, lord);
+  s += fn.score;
+  const lordBody = chart.bodies && chart.bodies[lord];
+  if (lordBody && [6, 8, 12].includes(lordBody.house)) s -= 1;
+  if (lordBody && [1, 4, 7, 10].includes(lordBody.house)) s += 1;
+  notes.push(`宫主${h.lordName}·功能${fn.score >= 0 ? '可用' : '受制'}·${chart.sect}盘`);
+
+  const asps = westernAspects(chart);
+  const focus = topic === 'love' ? ['venus', 'moon'] : topic === 'career' ? ['sun', 'saturn', lord] : topic === 'wealth' ? ['jupiter', 'venus', lord] : [lord, 'moon'];
+  for (const asp of asps) {
+    if (!focus.includes(asp.a) && !focus.includes(asp.b)) continue;
+    const other = focus.includes(asp.a) ? asp.b : asp.a;
+    const mal = other === 'mars' || other === 'saturn';
+    if (asp.hard && mal) s -= 1;
+    if (!asp.hard && (other === 'jupiter' || other === 'venus')) s += 1;
   }
-  const lordId = h.lord;
-  const lord = chart.bodies && chart.bodies[lordId];
-  const dig = (chart.dignities && chart.dignities[lordId]) || (lord && lord.dignity);
-  if (dig === 'exalted' || dig === 'own' || (dig && dig.total > 0)) s += 1;
-  if (dig === 'debilitated' || dig === 'fall' || (dig && (dig.fall || dig.detriment))) s -= 1;
-  return clampLevel(s);
+  if (topic === 'love') {
+    const venus = chart.bodies.venus; const moon = chart.bodies.moon;
+    if (venus && dignityScore(chart, 'venus') > 0) s += 1;
+    if (moon && [6, 8, 12].includes(moon.house)) s -= 1;
+    notes.push('感情兼看金星与月亮');
+  }
+  for (const id of h.bodies || []) {
+    const f = westernFunctional(chart, id);
+    s += f.score > 0 ? 1 : f.score < 0 ? -1 : 0;
+  }
+  return { level: clampLevel(s), note: notes.join('；') };
+}
+
+function westernLuck(birth, asOf, chart) {
+  try {
+    const t = guDianTuiYun({ ...birth, at: asOf });
+    let s = 0;
+    const lord = t.profection && t.profection.annual && t.profection.annual.lord;
+    if (lord) s += dignityScore(chart, lord);
+    const fn = lord ? westernFunctional(chart, lord) : { score: 0 };
+    s += fn.score;
+    const fir = t.firdaria || {};
+    if (fir.major === 'jupiter' || fir.major === 'venus') s += 1;
+    if (fir.major === 'mars' || fir.major === 'saturn') s -= 1;
+    return {
+      level: clampLevel(s),
+      note: `小限年主${t.profection.annual.lordName}落第${t.profection.annual.house}宫；法达${fir.majorName}/${fir.subName}`,
+    };
+  } catch (e) {
+    return { level: null, note: String(e && e.message ? e.message : e) };
+  }
+}
+
+function vedicFunctional(chart, graha) {
+  const houses = (chart.houses || []).filter((h) => h.lord === graha).map((h) => h.house);
+  let s = 0;
+  if (houses.some((h) => [1, 5, 9].includes(h))) s += 1;
+  if (houses.some((h) => [6, 8, 12].includes(h))) s -= 1;
+  if (YOGAKARAKA[chart.ascSignIndex] === graha) s += 1;
+  return { score: s, houses };
+}
+
+function vedicHouse(chart, houseNo, topic) {
+  const h = (chart.houses || []).find((x) => x.house === houseNo);
+  if (!h) return null;
+  let s = 0;
+  const lord = chart.bodies && chart.bodies[h.lord];
+  if (lord) {
+    if (lord.dignity === 'exalted' || lord.dignity === 'own') s += 1;
+    if (lord.dignity === 'debilitated') s -= 1;
+    if ([6, 8, 12].includes(lord.house)) s -= 1;
+    s += vedicFunctional(chart, h.lord).score;
+  }
+  const moonWax = chart.panchanga && chart.panchanga.paksha === 'shukla';
+  for (const id of h.bodies || []) {
+    const fn = vedicFunctional(chart, id);
+    const naturalMal = id === 'saturn' || id === 'mars' || id === 'rahu' || id === 'ketu' || id === 'sun' || (id === 'moon' && !moonWax);
+    const naturalBen = id === 'jupiter' || id === 'venus' || id === 'mercury' || (id === 'moon' && moonWax);
+    if (fn.score > 0 || naturalBen) s += 1;
+    if (fn.score < 0 || naturalMal) s -= 1;
+  }
+  const aspects = chart.aspects || [];
+  for (const asp of aspects) {
+    if (asp.house === houseNo || (lord && asp.to === h.lord)) {
+      const fn = vedicFunctional(chart, asp.from);
+      if (fn.score > 0) s += 1;
+      if (fn.score < 0) s -= 1;
+    }
+  }
+  if (topic === 'love') {
+    const ve = chart.bodies.venus; const mo = chart.bodies.moon;
+    if (ve && (ve.dignity === 'exalted' || ve.dignity === 'own')) s += 1;
+    if (mo && [6, 8, 12].includes(mo.house)) s -= 1;
+  }
+  return { level: clampLevel(s), note: `宫主${h.lordName}·功能吉凶按上升${chart.ascSignName}判定` };
 }
 
 function vedicOverall(chart) {
@@ -150,140 +495,183 @@ function vedicOverall(chart) {
     if (lord.dignity === 'debilitated') s -= 1;
     if (lord.house === 1 || lord.house === 10 || lord.house === 9) s += 1;
     if (lord.house === 6 || lord.house === 8 || lord.house === 12) s -= 1;
+    s += vedicFunctional(chart, chart.lagnaLord).score;
   }
   const yogas = (chart.yogas || []).filter((y) => y.present).length;
   if (yogas >= 2) s += 1;
   return clampLevel(s);
 }
 
-function failChart(key, name, err) {
-  return {
-    key, name, ok: false, level: null, stance: 'unknown',
-    headline: `${name}未能排出`, facts: [String(err && err.message ? err.message : err)],
-    dims: {}, source: '',
-  };
+export function currentDasha(chart, age) {
+  const seq = chart && chart.vimshottari && chart.vimshottari.sequence;
+  if (!Array.isArray(seq) || !seq.length) return null;
+  return seq.find((p) => age >= p.startYear && age < p.endYear) || seq[seq.length - 1];
 }
 
-function chartSignal(key, name, level, headline, facts, dims, source) {
-  return {
-    key, name, ok: level != null, level, stance: stanceOf(level),
-    headline, facts, dims, source,
-  };
+function vedicLuck(chart, age) {
+  const cur = currentDasha(chart, age);
+  if (!cur) return { level: null, note: '大运表缺失' };
+  const body = chart.bodies && chart.bodies[cur.graha];
+  let s = 0;
+  const fn = vedicFunctional(chart, cur.graha);
+  s += fn.score;
+  if (body) {
+    if (body.dignity === 'exalted' || body.dignity === 'own') s += 1;
+    if (body.dignity === 'debilitated') s -= 1;
+    if ([6, 8, 12].includes(body.house)) s -= 1;
+  }
+  return { level: clampLevel(s), note: `当前大运${cur.name}（实岁${age}，${cur.startYear}–${cur.endYear}岁）`, dasha: cur };
 }
 
-export function runNatalHeCan(birthRaw, topicRaw = 'overall') {
+export function runNatalHeCan(birthRaw, topicRaw = 'overall', opt = {}) {
   const birth = normalizeBirth(birthRaw);
   const topic = topicOf(topicRaw);
+  const asOf = asOfDate(opt);
+  const age = ageYears(birth, asOf);
   const charts = [];
 
   try {
     const bz = paiBaziZi(birth);
-    const v = judgeBazi(bz, { age: new Date().getFullYear() - birth.year + 1 });
-    const overall = v ? v.level : 0;
-    const dims = {};
-    for (const d of NATAL_DIMS) dims[d.id] = baziTopicLevel(bz, d.id, overall);
-    const gz = (p) => (p ? `${p.gan}${p.zhi}` : '—');
-    charts.push(chartSignal(
-      'bazi', '八字', dims[topic],
-      v ? v.headline : `日主${bz.dayMaster}`,
-      [
-        `四柱 ${gz(bz.year)} ${gz(bz.month)} ${gz(bz.day)} ${gz(bz.time)}`,
-        `日主 ${bz.dayMaster}（${bz.dayMasterWuXing}）`,
-        `命宫 ${bz.mingGong || '—'} · 身宫 ${bz.shenGong || '—'}`,
-      ],
-      dims,
-      '《渊海子平》《滴天髓》；排盘内核 paiBazi',
-    ));
+    const v = judgeBazi(bz, { age: xuSui(birth, asOf) });
+    const overall = v ? v.level : null;
+    if (overall == null) {
+      charts.push(silentChart('bazi', '八字', '日主直断未能给出档位', '《渊海子平》《滴天髓》'));
+    } else {
+      const topicR = baziTopic(bz, topic === 'overall' ? 'overall' : topic, overall);
+      const luckR = baziLuck(bz, asOf, birth);
+      const dims = {
+        innate: overall,
+        topic: topic === 'overall' ? overall : topicR.level,
+        luck: luckR.level,
+      };
+      const gz = (p) => (p ? `${p.gan}${p.zhi}` : '—');
+      const hidden = pillarsOf(bz).map((p) => `${p.zhi}藏${(p.hidden || []).map((h) => h.gan + h.tenGod).join('')}`).join('；');
+      charts.push(chartSignal(
+        'bazi', '八字', topic === 'overall' ? overall : topicR.level,
+        topic === 'overall' ? (v.headline || `日主${bz.dayMaster}`) : `八字${(NATAL_TOPICS.find((t) => t.id === topic) || {}).name}：${topicR.note}`,
+        [
+          `四柱 ${gz(bz.year)} ${gz(bz.month)} ${gz(bz.day)} ${gz(bz.time)}`,
+          `日主 ${bz.dayMaster}（${bz.dayMasterWuXing}）`,
+          `藏干 ${hidden}`,
+          topicR.note,
+          luckR.note,
+        ],
+        dims,
+        '《渊海子平》《滴天髓》；排盘内核 paiBazi；流年 liuNian',
+        { luck: luckR.note },
+      ));
+    }
   } catch (e) { charts.push(failChart('bazi', '八字', e)); }
 
   try {
     const zw = paiZiwei(birth);
     const v = judgeZiwei(zw);
-    const overall = v ? v.level : 0;
-    const dims = {};
-    for (const d of NATAL_DIMS) {
-      dims[d.id] = d.id === 'overall' ? overall : ziweiPalaceLevel(zw, ZW_PALACE[d.id]);
+    const overall = v ? v.level : null;
+    if (overall == null) {
+      charts.push(silentChart('ziwei', '紫微斗数', '命宫直断未能给出档位', '《紫微斗数全书》'));
+    } else {
+      const palaceName = ZW_PALACE[topic] || '命宫';
+      const pr = ziweiPalaceScore(zw, palaceName);
+      const luckR = ziweiLuck(birth, asOf);
+      const topicLevel = topic === 'overall' ? overall : (pr ? pr.level : null);
+      const dims = { innate: overall, topic: topicLevel, luck: luckR.level };
+      const topicMeta = NATAL_TOPICS.find((t) => t.id === topic) || {};
+      charts.push(chartSignal(
+        'ziwei', '紫微斗数', topicLevel,
+        topic === 'overall'
+          ? (v.headline || `命宫${zw.soulBranch}`)
+          : `紫微${topicMeta.name}看${palaceName}宫：${pr ? pr.note : '宫位缺失'}`,
+        [
+          `命宫 ${zw.soulBranch} · 身宫 ${zw.bodyBranch}`,
+          `五行局 ${zw.fiveElementsClass}`,
+          pr ? pr.note : `${palaceName}未能取星`,
+          luckR.note,
+        ],
+        dims,
+        '《紫微斗数全书》三方四正；排盘内核 paiZiwei / ziweiYunXian',
+        { luck: luckR.note },
+      ));
     }
-    charts.push(chartSignal(
-      'ziwei', '紫微斗数', dims[topic] == null ? overall : dims[topic],
-      v ? v.headline : `命宫${zw.soulBranch}`,
-      [
-        `命宫 ${zw.soulBranch} · 身宫 ${zw.bodyBranch}`,
-        `五行局 ${zw.fiveElementsClass}`,
-        `命主 ${zw.soul} · 身主 ${zw.body}`,
-      ],
-      dims,
-      '《紫微斗数全书》；排盘内核 paiZiwei',
-    ));
   } catch (e) { charts.push(failChart('ziwei', '紫微斗数', e)); }
 
   try {
     const ch = paipanXingpan(birth);
     const v = judgeAstro(ch);
-    const overall = v ? v.level : 0;
-    const benef = new Set(['jupiter', 'venus']);
-    const mal = new Set(['mars', 'saturn']);
-    const dims = {};
-    for (const d of NATAL_DIMS) {
-      dims[d.id] = d.id === 'overall' ? overall : houseLevel(ch, HOUSE_OF[d.id], benef, mal);
+    const overall = v ? v.level : null;
+    if (overall == null) {
+      charts.push(silentChart('astro', '西方古典占星', '命主星直断未能给出档位', '古典七政整宫'));
+    } else {
+      const hr = topic === 'overall' ? { level: overall, note: v.headline } : westernHouse(ch, HOUSE_OF[topic], topic);
+      const luckR = westernLuck(birth, asOf, ch);
+      const topicLevel = hr ? hr.level : null;
+      const dims = { innate: overall, topic: topic === 'overall' ? overall : topicLevel, luck: luckR.level };
+      charts.push(chartSignal(
+        'astro', '西方古典占星', topic === 'overall' ? overall : topicLevel,
+        topic === 'overall' ? (v.headline || `命主星${ch.chartRulerName}`) : `西占${(NATAL_TOPICS.find((t) => t.id === topic) || {}).name}：${hr ? hr.note : '宫位缺失'}`,
+        [
+          `上升 ${ch.ascSignName}`,
+          `命主星 ${ch.chartRulerName}`,
+          `${ch.sect}盘 · 整宫制`,
+          hr ? hr.note : '',
+          luckR.note,
+        ].filter(Boolean),
+        dims,
+        '古典七政整宫；功能吉凶按宫主与 sect；行运 guDianTuiYun',
+        { luck: luckR.note },
+      ));
     }
-    charts.push(chartSignal(
-      'astro', '西方古典占星', dims[topic] == null ? overall : dims[topic],
-      v ? v.headline : `命主星${ch.chartRulerName}`,
-      [
-        `上升 ${ch.ascSignName}`,
-        `命主星 ${ch.chartRulerName}`,
-        `${ch.sect}盘 · 整宫制`,
-      ],
-      dims,
-      '古典七政整宫；排盘内核 paipanXingpan',
-    ));
   } catch (e) { charts.push(failChart('astro', '西方古典占星', e)); }
 
   try {
     const vd = paipanVedic(birth);
     const overall = vedicOverall(vd);
-    const benef = new Set(['jupiter', 'venus', 'mercury', 'moon']);
-    const mal = new Set(['saturn', 'mars', 'rahu', 'ketu', 'sun']);
-    const dims = {};
-    for (const d of NATAL_DIMS) {
-      dims[d.id] = d.id === 'overall' ? overall : houseLevel(vd, HOUSE_OF[d.id], benef, mal);
-    }
-    const maha = vd.vimshottari && vd.vimshottari.mahadasha;
+    const hr = topic === 'overall' ? { level: overall, note: `上升${vd.ascSignName}` } : vedicHouse(vd, HOUSE_OF[topic], topic);
+    const luckR = vedicLuck(vd, age);
+    const topicLevel = hr ? hr.level : null;
+    const dims = { innate: overall, topic: topic === 'overall' ? overall : topicLevel, luck: luckR.level };
+    const birthMaha = vd.vimshottari && vd.vimshottari.mahadasha;
     charts.push(chartSignal(
-      'vedic', '吠陀占星', dims[topic] == null ? overall : dims[topic],
-      `上升${vd.ascSignName} · 命主${vd.lagnaLordName}`,
+      'vedic', '吠陀占星', topic === 'overall' ? overall : topicLevel,
+      topic === 'overall'
+        ? `上升${vd.ascSignName} · 命主${vd.lagnaLordName}`
+        : `吠陀${(NATAL_TOPICS.find((t) => t.id === topic) || {}).name}：${hr ? hr.note : '宫位缺失'}`,
       [
         `Lahiri 恒星黄道 · 上升 ${vd.ascSignName}`,
         `命主星 ${vd.lagnaLordName}`,
-        maha ? `当前大运 ${maha.name}` : '大运未列',
-      ],
+        luckR.note,
+        birthMaha ? `出生大运 ${birthMaha.name}（仅作出生点，不作当前）` : '',
+      ].filter(Boolean),
       dims,
-      'Jyotisha 整宫；排盘内核 paipanVedic',
+      'Jyotisha 整宫；功能吉凶按上升；当前大运按实岁取 sequence',
+      { luck: luckR.note },
     ));
   } catch (e) { charts.push(failChart('vedic', '吠陀占星', e)); }
 
-  const synthesis = synthesize(charts, { weights: NATAL_WEIGHTS[topic], dimensions: NATAL_DIMS });
-  const warnings = [];
-  if (synthesis.disagreements.count) {
-    warnings.push(`有 ${synthesis.disagreements.count} 对命盘方向相反，综合研判须并列看待，不可抹平。`);
-  }
-  if (!synthesis.consensus.ok || synthesis.consensus.stance === 'unknown') {
-    warnings.push('四盘未形成多数共识，宜回到各盘原局细看，不宜只取加权分。');
-  }
+  const synthesis = synthesize(charts, {
+    weights: NATAL_WEIGHTS[topic],
+    dimensions: NATAL_DIMS,
+    clusters: NATAL_CLUSTERS,
+  });
+  const roles = { bazi: 'primary', ziwei: 'primary', astro: 'support', vedic: 'support' };
+  charts.forEach((c) => { c.role = roles[c.key] || 'support'; });
 
-  return {
+  const result = {
     mode: 'natal',
-    input: { birth, topic, topicName: (NATAL_TOPICS.find((t) => t.id === topic) || {}).name },
+    input: {
+      birth, topic, topicName: (NATAL_TOPICS.find((t) => t.id === topic) || {}).name,
+      asOf: asOf.toISOString(), ageYears: age,
+    },
     charts,
     synthesis,
-    warnings,
-    timing: [],
-    advice: [
-      synthesis.weighted.ok
-        ? `加权综合为「${synthesis.weighted.label}」。权重是自建惯例，不是古籍原文。`
-        : '有效盘不足，不作加权。',
-      '命盘回答的是格局与议题倾向，不回答某一件具体事的成败。',
-    ],
+    roles,
+    warnings: [],
+    timing: charts.filter((c) => c.luck).map((c) => `${c.name}：${c.luck}`),
+    advice: [],
   };
+  result.reading = buildReading(result);
+  if (synthesis.disagreements.count) {
+    result.warnings.push('命盘方向未齐，综合断语已按先天 / 领域 / 行运分开说明，不可抹平。');
+  }
+  result.advice = [result.reading.action, '命盘回答格局、议题与行运，不回答某一件具体事的成败。'];
+  return result;
 }

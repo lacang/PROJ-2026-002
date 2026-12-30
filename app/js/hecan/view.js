@@ -6,12 +6,15 @@
 
 import { guard } from '../errors.js?v=137';
 import { escapeHtml, toLocalInputValue, parseLocalDateTime, nowDate, copyText, toast } from '../state.js?v=137';
+import { searchCity } from '../geo.js?v=137';
 import { NATAL_TOPICS, natalBirthFromState, runNatalHeCan } from './natal.js?v=137';
 import { runOmenHeCan } from './omen.js?v=137';
+import { domainOf, OMEN_DOMAINS } from './intent.js?v=137';
 import { LEVEL_ZH } from './consensus.js?v=137';
 import { buildHeCanPack, renderPackText, renderPackJson } from './pack.js?v=137';
 import { listHistory, getHistory, saveHistory, newHistoryId } from './history.js?v=137';
 import { randomInt, trngSource } from './trng.js?v=137';
+import { instrumentSvg } from './instrument.js?v=137';
 
 const S = {
   mode: 'natal',
@@ -19,15 +22,31 @@ const S = {
   birthMode: 'saved',
   result: null,
   packText: '',
+  question: '',
+  domainOverride: '',
+  customBirth: null,
+  cityHits: [],
 };
 
-function lvTag(level) {
-  if (level == null) return '';
-  const cls = level >= 1 ? 'good' : level <= -1 ? 'bad' : '';
+function lvTag(level, inconclusive) {
+  if (inconclusive || level == null) return '<span class="dp-lv mute">无结论</span>';
+  const cls = level >= 1 ? 'good' : level <= -1 ? 'bad' : 'mid';
   return `<span class="dp-lv ${cls}">${LEVEL_ZH[level] || ''}</span>`;
 }
 
+function dimStrip(result) {
+  const dims = (result.synthesis && result.synthesis.matrix && result.synthesis.matrix.rows) || [];
+  const pack = (result.synthesis && result.synthesis.dimensions) || {};
+  return `<div class="bh-dims">${dims.map((r) => {
+    const w = pack[r.id];
+    const txt = w && w.ok ? w.label : '—';
+    const cls = w && w.ok ? (w.level >= 1 ? 'good' : w.level <= -1 ? 'bad' : 'mid') : 'mute';
+    return `<div class="bh-dim ${cls}"><i>${escapeHtml(r.name)}</i><b>${escapeHtml(txt)}</b></div>`;
+  }).join('')}</div>`;
+}
+
 function birthFields(b) {
+  const city = b.city || '';
   return `
     <div class="dp-grid2">
       <label class="dp-lab">年<input class="dp-in" id="dp-year" type="number" value="${b.year}" /></label>
@@ -38,30 +57,57 @@ function birthFields(b) {
       <label class="dp-lab">性别
         <select class="dp-sel" id="dp-gender"><option ${b.gender !== '女' ? 'selected' : ''}>男</option><option ${b.gender === '女' ? 'selected' : ''}>女</option></select>
       </label>
-    </div>`;
+    </div>
+    <label class="dp-lab" for="dp-city">出生地（城市拼音或中文）</label>
+    <input class="dp-in" id="dp-city" type="text" value="${escapeHtml(city)}" placeholder="例：北京 / shanghai" autocomplete="off" />
+    <div class="dp-cityhits" id="dp-cityhits">${cityHitHtml(S.cityHits)}</div>
+    <div class="dp-grid2">
+      <label class="dp-lab">东经<input class="dp-in" id="dp-lon" type="number" step="0.0001" value="${b.longitude ?? ''}" /></label>
+      <label class="dp-lab">北纬<input class="dp-in" id="dp-lat" type="number" step="0.0001" value="${b.latitude ?? ''}" /></label>
+    </div>
+    <p class="dp-tip">另行录入必须给出出生地。时区与真太阳时按此地计算，不会暗用沈阳。</p>`;
+}
+
+function cityHitHtml(hits) {
+  if (!hits || !hits.length) return '';
+  return hits.slice(0, 8).map((c) => `<button type="button" class="dp-city" data-city="${escapeHtml(c.n)}" data-lat="${c.lat}" data-lon="${c.lon}" data-prov="${escapeHtml(c.prov || '')}">${escapeHtml((c.prov || '') + c.n)}</button>`).join('');
+}
+
+function intentChip(q, override) {
+  const d = domainOf(q, override || undefined);
+  return `<div class="dp-intent" id="dp-intent">
+    <span>判定领域</span>
+    <b>${escapeHtml(d.domain)}</b>
+    <select class="dp-sel dp-intent-sel" id="dp-domain">
+      <option value="">自动判定</option>
+      ${OMEN_DOMAINS.map((x) => `<option value="${x.id}" ${override === x.id ? 'selected' : ''}>${x.domain}</option>`).join('')}
+    </select>
+  </div>`;
 }
 
 function formHtml() {
   const saved = natalBirthFromState();
+  const custom = S.customBirth || saved;
   if (S.mode === 'natal') {
     return `<div class="dp-form" data-mode="natal">
       <label class="dp-lab">出生信息</label>
       <select class="dp-sel" id="dp-birth-mode">
-        <option value="saved" ${S.birthMode === 'saved' ? 'selected' : ''}>使用已保存的出生配置</option>
+        <option value="saved" ${S.birthMode === 'saved' ? 'selected' : ''}>使用已保存的出生配置（${escapeHtml(saved.place || saved.city || '')}）</option>
         <option value="custom" ${S.birthMode === 'custom' ? 'selected' : ''}>另行录入一次</option>
       </select>
-      <div id="dp-birth-custom" ${S.birthMode === 'custom' ? '' : 'hidden'}>${birthFields(saved)}</div>
+      <div id="dp-birth-custom" ${S.birthMode === 'custom' ? '' : 'hidden'}>${birthFields(custom)}</div>
       <label class="dp-lab" for="dp-topic">关注议题</label>
       <select class="dp-sel" id="dp-topic">
         ${NATAL_TOPICS.map((t) => `<option value="${t.id}" ${S.topic === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}
       </select>
       <div class="dp-row"><button class="btn btn-primary" id="dp-go" type="button">亲手排盘和参</button></div>
-      <p class="dp-tip" id="dp-tip">命盘由出生时刻而定。点下去才排盘，不预先出结果。</p>
+      <p class="dp-tip" id="dp-tip">命盘由出生时刻与出生地而定。点下去才排盘，不预先出结果。</p>
     </div>`;
   }
   return `<div class="dp-form" data-mode="omen">
     <label class="dp-lab" for="dp-q">所问之事</label>
-    <textarea class="dp-ta" id="dp-q" maxlength="80" placeholder="例：这周内这笔款能不能到账"></textarea>
+    <textarea class="dp-ta" id="dp-q" maxlength="80" placeholder="例：这周内这笔款能不能到账">${escapeHtml(S.question)}</textarea>
+    ${intentChip(S.question, S.domainOverride)}
     <label class="dp-lab" for="dp-at">锁定占问时刻</label>
     <input class="dp-in" id="dp-at" type="datetime-local" value="${toLocalInputValue(nowDate())}" />
     <div class="dp-row">
@@ -76,44 +122,45 @@ function matrixHtml(matrix) {
   if (!matrix || !matrix.rows) return '';
   const heads = (matrix.charts || []).map((c) => `<th>${escapeHtml(c.name)}</th>`).join('');
   const rows = matrix.rows.map((r) => `<tr><th>${escapeHtml(r.name)}</th>${r.cells.map((c) => `<td>${escapeHtml(c.text)}</td>`).join('')}</tr>`).join('');
-  return `<table class="dp-table"><thead><tr><th>维度</th>${heads}</tr></thead><tbody>${rows}</tbody></table>`;
+  return `<div class="dp-tablewrap"><table class="dp-table"><thead><tr><th>维度</th>${heads}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function resultHtml(r) {
   if (!r) return '';
   const syn = r.synthesis || {};
-  const cards = (r.charts || []).map((c) => `<article class="dp-card ${c.ok ? '' : 'off'}" data-pan="${escapeHtml(c.key)}">
-    <h3>${escapeHtml(c.name)}${lvTag(c.level)}</h3>
+  const reading = r.reading || {};
+  const diagnosis = (reading.diagnosis || []).map((d) => `<article class="bh-diag" data-kind="${escapeHtml(d.kind)}"><h3>${escapeHtml(d.title)}</h3><p>${escapeHtml(d.text)}</p></article>`).join('');
+  const cards = (r.charts || []).map((c) => `<article class="dp-card ${c.ok ? '' : 'off'}" data-pan="${escapeHtml(c.key)}" data-role="${escapeHtml(c.role || '')}">
+    <h3>${escapeHtml(c.name)}${lvTag(c.level, c.inconclusive)}<em>${c.role === 'primary' ? '主盘' : '辅盘'}</em></h3>
     <div>${escapeHtml(c.headline || '')}</div>
     <ul class="dp-facts">${(c.facts || []).map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>
-    ${c.source ? `<p class="dp-facts">出处：${escapeHtml(c.source)}</p>` : ''}
+    ${c.source ? `<p class="dp-src">出处：${escapeHtml(c.source)}</p>` : ''}
   </article>`).join('');
-  const pairs = ((syn.disagreements && syn.disagreements.pairs) || []).map((p) => `<li>${escapeHtml(p.text)}</li>`).join('') || '<li>无方向相反的盘对</li>';
   const warns = (r.warnings || []).map((w) => `<li>${escapeHtml(w)}</li>`).join('');
-  const timing = (r.timing || []).map((w) => `<li>${escapeHtml(w)}</li>`).join('');
-  const advice = (r.advice || []).map((w) => `<li>${escapeHtml(w)}</li>`).join('');
   return `
-    <div class="dp-sec"><b>各盘</b><i>${r.mode === 'natal' ? '命盘并行' : '同一时刻并行'}</i></div>
-    ${cards}
-    <div class="dp-sec"><b>和参</b><i>共识、分歧、矩阵、加权</i></div>
-    <section class="dp-merge" id="duopan-merge">
-      <div class="dp-k">${r.mode === 'natal' ? '多盘共识' : '吉凶趋势共识'}</div>
-      <p>${escapeHtml((syn.consensus && syn.consensus.label) || '—')}</p>
-      <div class="dp-k">${r.mode === 'natal' ? '关键分歧' : '共识与冲突预警'}</div>
-      <ul>${pairs}</ul>
-      ${warns ? `<ul>${warns}</ul>` : ''}
-      <div class="dp-k">${r.mode === 'natal' ? '分维度对照矩阵' : '各盘象意 / 主牌 / 断语对照'}</div>
-      ${matrixHtml(syn.matrix)}
-      <div class="dp-k">加权综合研判</div>
-      <p>${syn.weighted && syn.weighted.ok ? `${escapeHtml(syn.weighted.label)}（加权分 ${syn.weighted.score}）` : '未能加权'}</p>
-      ${timing ? `<div class="dp-k">应期</div><ul>${timing}</ul>` : ''}
-      ${advice ? `<div class="dp-k">行动建议</div><ul>${advice}</ul>` : ''}
-      <div class="dp-row" style="margin-top:12px">
-        <button class="btn" id="dp-copy" type="button">复制 AI 解盘包</button>
-        <button class="btn" id="dp-down" type="button">下载 JSON</button>
+    <section class="bh-hero" id="duopan-merge">
+      <div class="bh-hero-inst">${instrumentSvg(r)}</div>
+      <div class="bh-hero-read">
+        <div class="dp-k">综合断语</div>
+        <p class="bh-verdict">${escapeHtml(reading.headline || '—')}</p>
+        <p class="bh-basis">${escapeHtml(reading.basis || '')}</p>
+        <p class="bh-action">${escapeHtml(reading.action || '')}</p>
+        ${dimStrip(r)}
       </div>
-      <textarea class="dp-pack" id="dp-pack" readonly>${escapeHtml(S.packText)}</textarea>
-    </section>`;
+    </section>
+    <div class="dp-sec"><b>分歧与共识</b><i>按根因归类，不铺盘对表</i></div>
+    <div class="bh-diags">${diagnosis}</div>
+    ${warns ? `<ul class="dp-warns">${warns}</ul>` : ''}
+    <details class="bh-fold">
+      <summary>各盘明细与对照矩阵</summary>
+      ${matrixHtml(syn.matrix)}
+      <div class="dp-cards">${cards}</div>
+    </details>
+    <div class="dp-row bh-packrow">
+      <button class="btn" id="dp-copy" type="button">复制 AI 解盘包</button>
+      <button class="btn" id="dp-down" type="button">下载 JSON</button>
+    </div>
+    <textarea class="dp-pack" id="dp-pack" readonly>${escapeHtml(S.packText)}</textarea>`;
 }
 
 function historyHtml() {
@@ -132,16 +179,17 @@ function historyHtml() {
 function pageHtml() {
   const src = trngSource();
   return `<div class="dp-wrap">
-    <p class="dp-lede">同一件事，交给多门术数各自出盘，再把<b>共识、分歧、对照与加权</b>摆在一起。
-      不把几盘缝成一个故事。随机源：<b>${escapeHtml(src.source)}</b>。</p>
+    <p class="dp-lede">同一件事，多门术数各自出盘，再校准<b>共识、分歧与分维断语</b>。随机源：<b>${escapeHtml(src.source)}</b>。</p>
     <div class="dp-tabs">
       <button type="button" class="dp-tab ${S.mode === 'natal' ? 'on' : ''}" data-mode="natal">命盘和参</button>
       <button type="button" class="dp-tab ${S.mode === 'omen' ? 'on' : ''}" data-mode="omen">一事一占</button>
     </div>
     ${formHtml()}
     <div id="dp-result">${resultHtml(S.result)}</div>
-    <div class="dp-sec"><b>历史回看</b><i>只存在本机</i></div>
-    <div id="dp-hist">${historyHtml()}</div>
+    <details class="bh-fold">
+      <summary>历史回看 · 只存在本机</summary>
+      <div id="dp-hist">${historyHtml()}</div>
+    </details>
   </div>`;
 }
 
@@ -150,11 +198,18 @@ function readBirth(host) {
   S.birthMode = mode;
   if (mode !== 'custom') return natalBirthFromState();
   const num = (id) => Number((host.querySelector(id) || {}).value);
-  return {
+  const city = ((host.querySelector('#dp-city') || {}).value || '').trim();
+  const birth = {
     year: num('#dp-year'), month: num('#dp-month'), day: num('#dp-day'),
     hour: num('#dp-hour'), minute: num('#dp-minute'),
     gender: (host.querySelector('#dp-gender') || {}).value === '女' ? '女' : '男',
+    city,
+    place: city,
+    longitude: num('#dp-lon'),
+    latitude: num('#dp-lat'),
   };
+  S.customBirth = birth;
+  return birth;
 }
 
 function persist(result) {
@@ -178,9 +233,11 @@ function run(host) {
       result = runNatalHeCan(readBirth(host), S.topic);
     } else {
       const q = ((host.querySelector('#dp-q') || {}).value || '').trim();
+      S.question = q;
+      S.domainOverride = (host.querySelector('#dp-domain') || {}).value || '';
       const at = parseLocalDateTime((host.querySelector('#dp-at') || {}).value);
       if (!at) throw new Error('时刻无法识别');
-      result = runOmenHeCan({ question: q, at });
+      result = runOmenHeCan({ question: q, at, domainOverride: S.domainOverride || undefined });
     }
     S.result = result;
     persist(result);
@@ -203,6 +260,16 @@ function downloadJson() {
   a.download = `qintian-hecan-${S.result.mode}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+function refreshIntent(host) {
+  const q = ((host.querySelector('#dp-q') || {}).value || '').trim();
+  S.question = q;
+  const box = host.querySelector('#dp-intent');
+  if (!box) return;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = intentChip(q, S.domainOverride);
+  box.replaceWith(wrap.firstElementChild);
 }
 
 export function initDuoPan(root = document) {
@@ -229,6 +296,19 @@ export function initDuoPan(root = document) {
       return;
     }
     if (e.target.id === 'dp-down') { downloadJson(); return; }
+    const cityBtn = e.target.closest && e.target.closest('[data-city]');
+    if (cityBtn) {
+      const city = host.querySelector('#dp-city');
+      const lon = host.querySelector('#dp-lon');
+      const lat = host.querySelector('#dp-lat');
+      if (city) city.value = cityBtn.dataset.city;
+      if (lon) lon.value = cityBtn.dataset.lon;
+      if (lat) lat.value = cityBtn.dataset.lat;
+      S.cityHits = [];
+      const hits = host.querySelector('#dp-cityhits');
+      if (hits) hits.innerHTML = '';
+      return;
+    }
     const hid = e.target.closest && e.target.closest('[data-hid]');
     if (hid) {
       const rec = getHistory(hid.dataset.hid);
@@ -245,6 +325,18 @@ export function initDuoPan(root = document) {
       S.birthMode = e.target.value;
       const box = host.querySelector('#dp-birth-custom');
       if (box) box.hidden = S.birthMode !== 'custom';
+    }
+    if (e.target.id === 'dp-domain') {
+      S.domainOverride = e.target.value || '';
+      refreshIntent(host);
+    }
+  });
+  host.addEventListener('input', (e) => {
+    if (e.target.id === 'dp-q') refreshIntent(host);
+    if (e.target.id === 'dp-city') {
+      S.cityHits = searchCity(e.target.value, 8);
+      const hits = host.querySelector('#dp-cityhits');
+      if (hits) hits.innerHTML = cityHitHtml(S.cityHits);
     }
   });
 }
