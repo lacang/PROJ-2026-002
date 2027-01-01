@@ -8,22 +8,22 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="钦天监" />
 <link rel="manifest" href="./manifest.webmanifest" />
-<link rel="stylesheet" href="./css/style.css?v=138" />
-<link rel="stylesheet" href="./css/place.css?v=138" />
-<link rel="stylesheet" href="./css/planet-hour.css?v=138" />
+<link rel="stylesheet" href="./css/style.css?v=139" />
+<link rel="stylesheet" href="./css/place.css?v=139" />
+<link rel="stylesheet" href="./css/planet-hour.css?v=139" />
 <!-- P0-1：视图专属样式（tibet/tarot/vedic/zhuyou/yangzhai/classic）改为随视图懒加载，
      首屏少 6 个请求 / 108KB。见 js/main.js 的 VIEW_CSS + loadViewCss()。
      注：先于 style.css 加载会在少数页面产生一次重排，这里保持 style.css 在最前。 -->
 <!-- P0-1：首屏必需模块预声明（省掉 import 链的瀑布式往返；只声明核心壳，视图模块不预载） -->
-<link rel="modulepreload" href="./js/boot.js?v=138" />
-<link rel="modulepreload" href="./js/errors.js?v=138" />
-<link rel="modulepreload" href="./js/state.js?v=138" />
-<link rel="modulepreload" href="./js/qintian.js?v=138" />
-<link rel="modulepreload" href="./js/cast.js?v=138" />
-<link rel="modulepreload" href="./js/ritual.js?v=138" />
-<link rel="modulepreload" href="./js/homecards.js?v=138" />
-<link rel="modulepreload" href="./vendor/liuyao-core.js?v=138" />
-<link rel="modulepreload" href="./js/skyview.js?v=138" />
+<link rel="modulepreload" href="./js/boot.js?v=139" />
+<link rel="modulepreload" href="./js/errors.js?v=139" />
+<link rel="modulepreload" href="./js/state.js?v=139" />
+<link rel="modulepreload" href="./js/qintian.js?v=139" />
+<link rel="modulepreload" href="./js/cast.js?v=139" />
+<link rel="modulepreload" href="./js/ritual.js?v=139" />
+<link rel="modulepreload" href="./js/homecards.js?v=139" />
+<link rel="modulepreload" href="./vendor/liuyao-core.js?v=139" />
+<link rel="modulepreload" href="./js/skyview.js?v=139" />
 <style id="qt-boot-style">
 /* 错误边界样式（内联：css/style.css 也可能 404，报错面板不能依赖它） */
 body.qt-lock { overflow: hidden; }
@@ -214,21 +214,6 @@ body.qt-lock { overflow: hidden; }
       </div>
     </div>
 
-    <!-- v132：多盘合参（问事）入口 —— 只做机械对照，不做叙事合并 -->
-    <div class="quick-row" id="home-hecan-row">
-      <button class="quick-btn" type="button" data-open="hecan"
-              style="grid-column:1/-1;flex-direction:row;justify-content:center;gap:9px">
-        <span class="q-ico">合</span><span>多盘合参 · 问事</span>
-      </button>
-    </div>
-    <!-- 多盘和参：独立模块，命盘 / 一事一占两大模式 -->
-    <div class="quick-row" id="home-duopan-row">
-      <button class="quick-btn" type="button" data-open="duopan"
-              style="grid-column:1/-1;flex-direction:row;justify-content:center;gap:9px">
-        <span class="q-ico">参</span><span>多盘和参 · 同一件事</span>
-      </button>
-    </div>
-
     <div class="meridian-strip" id="home-meridian"></div>
 
     <div class="sky-strip" id="home-sky"></div>
@@ -328,26 +313,6 @@ body.qt-lock { overflow: hidden; }
       <button class="tb-btn primary" type="button" data-act="go">排盘</button>
     </div>
     <div class="subview-body" id="qimen-body"></div>
-  </section>
-
-  <!-- ============ 多盘合参（问事）：三格盘位 + 机械三态对照 ============ -->
-  <section class="view subview" id="view-hecan">
-    <header class="topbar">
-      <button class="icon-btn" data-back>‹</button>
-      <div class="brand">多盘合参 · 问事</div>
-      <div class="top-right"></div>
-    </header>
-    <div class="subview-body" id="hecan-body"></div>
-  </section>
-
-  <!-- ============ 多盘和参：命盘 / 一事一占 ============ -->
-  <section class="view subview" id="view-duopan">
-    <header class="topbar">
-      <button class="icon-btn" data-back>‹</button>
-      <div class="brand">多盘和参</div>
-      <div class="top-right"></div>
-    </header>
-    <div class="subview-body" id="duopan-body"></div>
   </section>
 
   <!-- ============ 本命星盘（西方古典占星） ============ -->
@@ -773,7 +738,7 @@ body.qt-lock { overflow: hidden; }
   </div>
 </noscript>
 
-<script type="module" src="./js/boot.js?v=138"></script>
+<script type="module" src="./js/boot.js?v=139"></script>
 <script nomodule>
   /* 不支持 ES module 的老浏览器（iOS < 10.3 / 老安卓 WebView / IE）在这里兜底，
      否则它们既不跑 boot.js 也没有任何提示——就是审计 r4 说的「只剩 44 字白屏」。 */

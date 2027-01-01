@@ -7,12 +7,12 @@
 //   · 真太阳时、历史时区（1912–1949 五时区）、夏令时 → 内核 timeContext；
 //   · 时支 = 时柱地支（不再「钟面小时 ÷ 2」）；
 //   · 农历月/日 = 与日柱同一天（23:00 子初换日时跟着进次日，`ts.pillarCalendar`）。
-import { $, nowDate, fmtMoment, nowGeoArgs, panTimeArgs } from './state.js?v=138';
-import { guard, renderWarnings } from './errors.js?v=138'; // 错误边界（P0-2）：渲染抛错不再白屏
-import { gateHTML, stage, foldVerdict, isCasted } from './ritual.js?v=138';
-import { resolvePaipanTime } from '../vendor/liuyao-core.js?v=138';
-import { timeBasis } from './timebasis.js?v=138';
-import { T } from './tipview.js?v=138';
+import { $, nowDate, fmtMoment, nowGeoArgs, panTimeArgs } from './state.js?v=139';
+import { guard, renderWarnings } from './errors.js?v=139'; // 错误边界（P0-2）：渲染抛错不再白屏
+import { gateHTML, stage, foldVerdict, isCasted } from './ritual.js?v=139';
+import { resolvePaipanTime } from '../vendor/liuyao-core.js?v=139';
+import { timeBasis } from './timebasis.js?v=139';
+import { T } from './tipview.js?v=139';
 
 const ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
 
@@ -365,17 +365,6 @@ export function xiaoLiuRenCopyText(at = nowDate(), geo = nowGeoArgs()) {
     '',
     '课法：民间通行本《小六壬》（旧题诸葛武侯《马前课》）。掌诀只按三数落宫，不含随机。',
   ].join('\n');
-}
-
-/** 给多盘和参复用：落宫、三步与既有断语。不另起一套吉凶口径。 */
-export function xiaoLiuRenReading(pan) {
-  if (!pan || !pan.res) return null;
-  return {
-    gong: GONG[pan.res.c],
-    path: [GONG[pan.res.a], GONG[pan.res.b], GONG[pan.res.c]],
-    trend: readPath(pan.res),
-    verdict: verdictXl(pan.res),
-  };
 }
 
 // v121 复现码：小六壬「掌诀只按三数落宫，不含随机」，月日时由时刻定，故时刻即全部输入

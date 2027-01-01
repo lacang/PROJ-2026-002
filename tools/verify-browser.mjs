@@ -73,7 +73,10 @@ const PAGES = [
   { id: 'daliuren', name: '大六壬', enter: 'card:daliuren', sel: '#daliuren-body', min: 40 },
   { id: 'xiaoliuren', name: '小六壬', enter: 'card:xiaoliuren', sel: '#xiaoliuren-body', min: 40 },
   { id: 'vedic', name: '吠陀', enter: 'card:vedic', sel: '#vedic-body', min: 40 },
-  { id: 'duopan', name: '多盘和参', enter: 'open:duopan', sel: '#duopan-body', min: 40 },
+  { id: 'bazi', name: '八字', enter: 'card:bazi', sel: '#bazi-body', min: 20 },
+  { id: 'ziwei', name: '紫微', enter: 'card:ziwei', sel: '#ziwei-body', min: 20 },
+  { id: 'qimen', name: '奇门', enter: 'card:qimen', sel: '#qimen-body', min: 20 },
+  { id: 'meihua', name: '梅花', enter: 'card:meihua', sel: '#meihua-body', min: 20 },
   { id: 'pan', name: '六爻排盘', enter: 'tianji', sel: '#pan-body', min: 250 },
 ];
 

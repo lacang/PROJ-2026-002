@@ -9,46 +9,44 @@
    ========================================================================== */
 
 /* P0-3 全局错误捕获：模块一执行就装，早于任何视图渲染 */
-import('./errors.js?v=138').then((m) => m.installGlobalErrorHooks()).catch(() => { /* boot.js 兜底 */ });
+import('./errors.js?v=139').then((m) => m.installGlobalErrorHooks()).catch(() => { /* boot.js 兜底 */ });
 
 /** 视图模块清单：键名用于 boot() 里解构，值是可被 tools/check-modules.mjs 校验的字面量 */
 const SPECS = {
-  'state.js': './state.js?v=138',
-  'zischool.js': './zischool.js?v=138',
-  'qintian.js': './qintian.js?v=138',
-  'panview.js': './panview.js?v=138',
-  'baziview.js': './baziview.js?v=138',
-  'meihuaview.js': './meihuaview.js?v=138',
-  'hecanview.js': './hecanview.js?v=138',
-  'hecan/view.js': './hecan/view.js?v=138',
-  'qimenview.js': './qimenview.js?v=138',
-  'astroview.js': './astroview.js?v=138',
-  'astromodes.js': './astromodes.js?v=138',
-  'vedicview.js': './vedicview.js?v=138',
-  'zhuyou/zhuyouview.js': './zhuyou/zhuyouview.js?v=138',
-  'yangzhai/yangzhaiview.js': './yangzhai/yangzhaiview.js?v=138',
-  'ziweiview.js': './ziweiview.js?v=138',
-  'interact.js': './interact.js?v=138',
-  'cardsview.js': './cardsview.js?v=138',
-  'skyview.js': './skyview.js?v=138',
-  'globe.js': './globe.js?v=138',
-  'mansionview.js': './mansionview.js?v=138',
-  'cast.js': './cast.js?v=138',
-  'sharecode.js': './sharecode.js?v=138',
-  'force-refresh.js': './force-refresh.js?v=138',
-  'tipview.js': './tipview.js?v=138',
-  'cases.js': './cases.js?v=138',
-  'askview.js': './askview.js?v=138',
-  'classic/classicview.js': './classic/classicview.js?v=138',
-  'placeui.js': './placeui.js?v=138',
-  'geo.js': './geo.js?v=138',
-  'ritual.js': './ritual.js?v=138',
-  'homecards.js': './homecards.js?v=138',
-  'daliurenview.js': './daliurenview.js?v=138',
-  'xiaoliurenview.js': './xiaoliurenview.js?v=138',
-  'geomancyview.js': './geomancyview.js?v=138',
-  'tibetview.js': './tibetview.js?v=138',
-  'tarotview.js': './tarotview.js?v=138',
+  'state.js': './state.js?v=139',
+  'zischool.js': './zischool.js?v=139',
+  'qintian.js': './qintian.js?v=139',
+  'panview.js': './panview.js?v=139',
+  'baziview.js': './baziview.js?v=139',
+  'meihuaview.js': './meihuaview.js?v=139',
+  'qimenview.js': './qimenview.js?v=139',
+  'astroview.js': './astroview.js?v=139',
+  'astromodes.js': './astromodes.js?v=139',
+  'vedicview.js': './vedicview.js?v=139',
+  'zhuyou/zhuyouview.js': './zhuyou/zhuyouview.js?v=139',
+  'yangzhai/yangzhaiview.js': './yangzhai/yangzhaiview.js?v=139',
+  'ziweiview.js': './ziweiview.js?v=139',
+  'interact.js': './interact.js?v=139',
+  'cardsview.js': './cardsview.js?v=139',
+  'skyview.js': './skyview.js?v=139',
+  'globe.js': './globe.js?v=139',
+  'mansionview.js': './mansionview.js?v=139',
+  'cast.js': './cast.js?v=139',
+  'sharecode.js': './sharecode.js?v=139',
+  'force-refresh.js': './force-refresh.js?v=139',
+  'tipview.js': './tipview.js?v=139',
+  'cases.js': './cases.js?v=139',
+  'askview.js': './askview.js?v=139',
+  'classic/classicview.js': './classic/classicview.js?v=139',
+  'placeui.js': './placeui.js?v=139',
+  'geo.js': './geo.js?v=139',
+  'ritual.js': './ritual.js?v=139',
+  'homecards.js': './homecards.js?v=139',
+  'daliurenview.js': './daliurenview.js?v=139',
+  'xiaoliurenview.js': './xiaoliurenview.js?v=139',
+  'geomancyview.js': './geomancyview.js?v=139',
+  'tibetview.js': './tibetview.js?v=139',
+  'tarotview.js': './tarotview.js?v=139',
 };
 
 /**
@@ -104,7 +102,7 @@ const CORE_KEYS = new Set([
 
 /** 视图名 → SPECS 键（懒加载的入口表；一个视图只多拉它自己那一坨） */
 const VIEW_KEY = {
-  bazi: 'baziview.js', meihua: 'meihuaview.js', hecan: 'hecanview.js', duopan: 'hecan/view.js', qimen: 'qimenview.js',
+  bazi: 'baziview.js', meihua: 'meihuaview.js', qimen: 'qimenview.js',
   astro: 'astroview.js', vedic: 'vedicview.js', zhuyou: 'zhuyou/zhuyouview.js',
   yangzhai: 'yangzhai/yangzhaiview.js', ziwei: 'ziweiview.js', cards: 'cardsview.js',
   globe: 'globe.js', mansion: 'mansionview.js', daliuren: 'daliurenview.js',
@@ -114,10 +112,9 @@ const VIEW_KEY = {
 
 /** 视图专属样式：跟模块一起懒装（首屏只留 style.css + place.css + planet-hour.css） */
 const VIEW_CSS = {
-  classic: './css/classic.css?v=138', tarot: './css/tarot.css?v=138',
-  duopan: './css/hecan.css?v=138',
-  tibet: './css/tibet.css?v=138', vedic: './css/vedic.css?v=138',
-  zhuyou: './css/zhuyou.css?v=138', yangzhai: './css/yangzhai.css?v=138',
+  classic: './css/classic.css?v=139', tarot: './css/tarot.css?v=139',
+  tibet: './css/tibet.css?v=139', vedic: './css/vedic.css?v=139',
+  zhuyou: './css/zhuyou.css?v=139', yangzhai: './css/yangzhai.css?v=139',
 };
 
 /** 已装视图模块：视图名 → 模块命名空间 */
@@ -137,8 +134,6 @@ const RENDER = {
   bazi: (m) => { const b = $('#bazi-body'); if (b) b.innerHTML = m.renderBazi(); },
   meihua: (m) => { const b = $('#meihua-body'); if (b) b.innerHTML = m.renderMeiHua(); },
   qimen: (m) => { const b = $('#qimen-body'); if (b) b.innerHTML = m.renderQiMen(); },
-  hecan: (m) => { const b = $('#hecan-body'); if (b) { b.innerHTML = m.renderHeCan(); m.initHeCan(b); } },
-  duopan: (m) => { const b = $('#duopan-body'); if (b) { b.innerHTML = m.renderDuoPan(); m.initDuoPan(b); } },
   astro: (m) => m.renderAstro(),
   vedic: (m) => m.renderVedic(),
   zhuyou: (m) => m.renderZhuyou(),
@@ -202,7 +197,7 @@ function loadView(name) {
 /** astromodes（36 盘型键 / 本命2 / 重置城市）只在占星页用得到，跟着 astro 一起懒装 */
 let _astroMods = null;
 function astroMods() {
-  if (!_astroMods) _astroMods = import('./astromodes.js?v=138');
+  if (!_astroMods) _astroMods = import('./astromodes.js?v=139');
   return _astroMods;
 }
 
@@ -243,7 +238,7 @@ async function loadModules() {
 
 /* 模块导出在这里先声明、boot() 里赋值：顶层函数都闭包引用它们，boot 之前不会被调用 */
 let civilDate, civilFromAt, tzSnapshotFor, tzSnapshotOfCivil, civilInCity, birthArgs, nowGeoArgs, panTimeArgs, buildCode, LEGACY_NOTICE, exportCaseBundle, importCaseBundle, exportFileName,
-  $, $$, cfg, saveCfg, current, panAt, setPanAt, resetPanAt, birthDate, nowDate, resolveCastDate, copyText, toast, pad, parseLocalDateTime, toLocalInputValue, fmtMoment, escapeHtml, toSec, paipanZi, updateHome, currentTimeGua, homeCopyText, renderPan, copyCurrent, renderBazi, baziCopyText, baziCode, renderMeiHua, meiHuaCopyText, meiHuaCode, renderHeCan, initHeCan, renderQiMen, qiMenCopyText, qiMenCode, renderAstro, astroCopyText, astroCode, setAstroStyle, ASTRO_MODE_KEY, B2_KEY, RESET_KEY, renderVedic, vedicCopyText, vedicCode, renderZhuyou, zhuyouCopyText, zhuyouCode, renderYangzhai, initYangzhai, yangzhaiCopyText, yangzhaiCode, restoreYangzhai, renderZiwei, ziweiCopyText, ziweiCode, initInteract, renderCards, cardsCopyText, cardsCode, restoreCards, renderSky, renderHomeSky, skyCopyText, skyCode, renderGlobe, globeCopyText, renderMansion, initMansionInteract, mansionCopyText, mansionCode, initCast, resetCast, encodeCode, decodeCode, RULE_VERSION, initForceRefresh, shouldSkipAutoReload, initTips, initGuides, loadCases, loadCase, saveCase, updateCase, togglePin, removeCase, clearUnpinned, caseStats, fmtAt, KINDS, KIND_LABEL, KIND_MARK, AUTO_KEEP, renderAsk, bindAsk, renderClassic, bindClassic, renderClassicDetail, bindClassicDetail, mountPlaceBars, bindPlaceChip, onPlaceChange, initRitual, isCasted, castDone, resetGate, RITUAL_PAGES, renderMoreCards, renderDaLiuRen, daLiuRenCopyText, daLiuRenCode, renderXiaoLiuRen, xiaoLiuRenCopyText, xiaoLiuRenCode, renderGeomancy, geomancyCopyText, initGeomancy, geomancyCode, restoreGeomancy, renderTibetan, tibetanCopyText, initTibetan, tibetanCode, restoreTibetan, renderTarot, tarotCopyText, tarotCodeInfo, restoreTarot, isTarotDeck, initTarot, mountTarot;
+  $, $$, cfg, saveCfg, current, panAt, setPanAt, resetPanAt, birthDate, nowDate, resolveCastDate, copyText, toast, pad, parseLocalDateTime, toLocalInputValue, fmtMoment, escapeHtml, toSec, paipanZi, updateHome, currentTimeGua, homeCopyText, renderPan, copyCurrent, renderBazi, baziCopyText, baziCode, renderMeiHua, meiHuaCopyText, meiHuaCode, renderQiMen, qiMenCopyText, qiMenCode, renderAstro, astroCopyText, astroCode, setAstroStyle, ASTRO_MODE_KEY, B2_KEY, RESET_KEY, renderVedic, vedicCopyText, vedicCode, renderZhuyou, zhuyouCopyText, zhuyouCode, renderYangzhai, initYangzhai, yangzhaiCopyText, yangzhaiCode, restoreYangzhai, renderZiwei, ziweiCopyText, ziweiCode, initInteract, renderCards, cardsCopyText, cardsCode, restoreCards, renderSky, renderHomeSky, skyCopyText, skyCode, renderGlobe, globeCopyText, renderMansion, initMansionInteract, mansionCopyText, mansionCode, initCast, resetCast, encodeCode, decodeCode, RULE_VERSION, initForceRefresh, shouldSkipAutoReload, initTips, initGuides, loadCases, loadCase, saveCase, updateCase, togglePin, removeCase, clearUnpinned, caseStats, fmtAt, KINDS, KIND_LABEL, KIND_MARK, AUTO_KEEP, renderAsk, bindAsk, renderClassic, bindClassic, renderClassicDetail, bindClassicDetail, mountPlaceBars, bindPlaceChip, onPlaceChange, initRitual, isCasted, castDone, resetGate, RITUAL_PAGES, renderMoreCards, renderDaLiuRen, daLiuRenCopyText, daLiuRenCode, renderXiaoLiuRen, xiaoLiuRenCopyText, xiaoLiuRenCode, renderGeomancy, geomancyCopyText, initGeomancy, geomancyCode, restoreGeomancy, renderTibetan, tibetanCopyText, initTibetan, tibetanCode, restoreTibetan, renderTarot, tarotCopyText, tarotCodeInfo, restoreTarot, isTarotDeck, initTarot, mountTarot;
 let PANES = null;
 /* 错误边界（js/errors.js）：与视图模块一起在 boot() 里装入 */
 let showError, errorHtml, renderWarnings, esc, showLoading, hideLoading, refreshScrollLock, clearRenderError, takeRenderError;
@@ -304,7 +299,7 @@ function switchView(name) {
 }
 
 const PANE_LABEL = {
-  bazi: '八字', meihua: '梅花', qimen: '奇门', hecan: '多盘合参', duopan: '多盘和参', astro: '星盘', vedic: '印度占星',
+  bazi: '八字', meihua: '梅花', qimen: '奇门', astro: '星盘', vedic: '印度占星',
   zhuyou: '祝由', yangzhai: '阳宅', ziwei: '紫微', cards: '卡牌', sky: '星空', globe: '天球仪',
   mansion: '星官', daliuren: '大六壬', xiaoliuren: '小六壬', geomancy: '地占', tibetan: '藏占',
   tarot: '塔罗', pan: '六爻', liuyao: '六爻', history: '案例', ask: '问问', classic: '观心', cast: '起卦',
@@ -1310,7 +1305,7 @@ function setGender(g) {
  */
 export async function boot() {
   const M = await loadModules();
-  const E = await import('./errors.js?v=138');
+  const E = await import('./errors.js?v=139');
   ({ showError, errorHtml, renderWarnings, esc, showLoading, hideLoading, refreshScrollLock, clearRenderError, takeRenderError } = E);
 
   ({ $, $$, cfg, saveCfg, current, panAt, setPanAt, resetPanAt, birthDate, nowDate, resolveCastDate, copyText, toast, pad, parseLocalDateTime, toLocalInputValue, fmtMoment, escapeHtml, toSec,

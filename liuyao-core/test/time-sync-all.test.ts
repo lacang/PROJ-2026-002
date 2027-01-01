@@ -8,7 +8,7 @@
  *   2. 奇门 `app/js/qimenview.js`：给内核传 `trueSolarTime:false`，只认 `cfg.apparentSolarTime`（默认关）。
  *      拉萨 23:30 奇门页辛酉戊子、八字/大六壬页庚申丁亥——同一时刻两个答案，盘上还没有任何提示。
  *   3. 六爻（`cast.js` / `main.js`）、梅花（`meihuaview.js`）、首页（`qintian.js`）、
- *      今日日课（`todaycard.js`）、合参（`hecanview.js`）：各自 `resolveCastDate` / 钟面分量，不看观测地。
+ *      今日日课（`todaycard.js`）：各自 `resolveCastDate` / 钟面分量，不看观测地。
  *
  * 现在这些入口全部走 `panTimeArgs()` → 内核 `civilForPaipan`（同一行代码：真太阳时 / 五时区 /
  * 夏令时 / 23 点换日）。本测试在 r2 报告的 30 个点上钉死「同分钟同盘」：

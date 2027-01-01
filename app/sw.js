@@ -10,74 +10,65 @@
 // 共约 3.3MB；牌图/月球贴图等大件改走 fetch 的 cacheFirst（访问到才缓存，离线仍可用
 // ——前提是那个页面此前打开过一次）。
 // 旧版本的图片缓存会在 activate 时随整库删除，不会在磁盘上堆到几十 MB。
-const CACHE = 'qintian-v138';
+const CACHE = 'qintian-v139';
 
 /** 核心壳：能画出首页 + 起一卦 + 打开案例库 + 天象条所必需的文件 */
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/style.css?v=138',
-  './css/place.css?v=138',
-  './css/planet-hour.css?v=138',
-  './js/boot.js?v=138',
-  './js/main.js?v=138',
-  './js/errors.js?v=138',
-  './js/state.js?v=138',
-  './js/qintian.js?v=138',
+  './css/style.css?v=139',
+  './css/place.css?v=139',
+  './css/planet-hour.css?v=139',
+  './js/boot.js?v=139',
+  './js/main.js?v=139',
+  './js/errors.js?v=139',
+  './js/state.js?v=139',
+  './js/qintian.js?v=139',
   // qintian.js 的静态首屏依赖（缺任一首屏模块图都会断）
-  './js/todaycard.js?v=138',
-  './js/rhythmview.js?v=138',
-  './js/tianxiangcalendar.js?v=138',
-  './js/zischool.js?v=138',
-  './js/panview.js?v=138',
-  './js/interact.js?v=138',
-  './js/cast.js?v=138',
-  './js/trng.js?v=138',
-  './js/sharecode.js?v=138',
-  './js/force-refresh.js?v=138',
-  './js/tipview.js?v=138',
-  './js/cases.js?v=138',
-  './js/askview.js?v=138',
-  './js/placeui.js?v=138',
-  './js/geo.js?v=138',
-  './js/citydata.js?v=138',
-  './js/ritual.js?v=138',
-  './js/homecards.js?v=138',
-  './js/classical.js?v=138',
-  './js/reading.js?v=138',
-  './js/jingzhuanview.js?v=138',
-  './js/readingview.js?v=138',
-  './js/najiaview.js?v=138',
-  './js/skyview.js?v=138',
-  './js/zodiac.js?v=138',
-  './js/solartime.js?v=138',
-  './js/timebasis.js?v=138', // 时间口径文案（cast.js 静态依赖，首屏必用，必须预缓存）
-  './js/glossary.js?v=138',
-  './js/meaning.js?v=138',
-  './js/verdict.js?v=138',
-  './js/astromodes.js?v=138',
+  './js/todaycard.js?v=139',
+  './js/rhythmview.js?v=139',
+  './js/tianxiangcalendar.js?v=139',
+  './js/zischool.js?v=139',
+  './js/panview.js?v=139',
+  './js/interact.js?v=139',
+  './js/cast.js?v=139',
+  './js/trng.js?v=139',
+  './js/sharecode.js?v=139',
+  './js/force-refresh.js?v=139',
+  './js/tipview.js?v=139',
+  './js/cases.js?v=139',
+  './js/askview.js?v=139',
+  './js/placeui.js?v=139',
+  './js/geo.js?v=139',
+  './js/citydata.js?v=139',
+  './js/ritual.js?v=139',
+  './js/homecards.js?v=139',
+  './js/classical.js?v=139',
+  './js/reading.js?v=139',
+  './js/jingzhuanview.js?v=139',
+  './js/readingview.js?v=139',
+  './js/najiaview.js?v=139',
+  './js/skyview.js?v=139',
+  './js/zodiac.js?v=139',
+  './js/solartime.js?v=139',
+  './js/timebasis.js?v=139', // 时间口径文案（cast.js 静态依赖，首屏必用，必须预缓存）
+  './js/glossary.js?v=139',
+  './js/meaning.js?v=139',
+  './js/verdict.js?v=139',
+  './js/astromodes.js?v=139',
   // 起卦与六爻装配的引擎（cast.js 静态依赖，首屏必用）
-  './vendor/liuyao-core.js?v=138',
-  // 多盘和参：审计修复后的静态依赖闭包，首次访问也能离线打开。
-  './js/daliurenview.js?v=138',
-  './js/geomancyview.js?v=138',
-  './js/hecan/consensus.js?v=138',
-  './js/hecan/history.js?v=138',
-  './js/hecan/instrument.js?v=138',
-  './js/hecan/natal.js?v=138',
-  './js/hecan/omen.js?v=138',
-  './js/hecan/pack.js?v=138',
-  './js/hecan/trng.js?v=138',
-  './js/hecan/view.js?v=138',
-  './js/tarotval_rws.js?v=138',
-  './js/tibetdata_dice.js?v=138',
-  './js/verdicts.js?v=138',
-  './js/xiaoliurenview.js?v=138',
+  './vendor/liuyao-core.js?v=139',
+  // 单盘离线资源。
+  './js/daliurenview.js?v=139',
+  './js/geomancyview.js?v=139',
+  './js/tarotval_rws.js?v=139',
+  './js/tibetdata_dice.js?v=139',
+  './js/verdicts.js?v=139',
+  './js/xiaoliurenview.js?v=139',
   // 首页 idle 预热的两张盘：入口也要进当前缓存；静态依赖已在核心壳。
-  './js/ziweiview.js?v=138',
-  './js/astroview.js?v=138',
-  './css/hecan.css?v=138',
+  './js/ziweiview.js?v=139',
+  './js/astroview.js?v=139',
   './icons/icon-192.png',
   './icons/icon-512.png',
   // 下面这些是**视图模块**与牌图，删掉了预缓存，改由运行时 cacheFirst 缓存：
@@ -158,7 +149,7 @@ self.addEventListener('fetch', (e) => {
     path.endsWith('.js') ||
     path.endsWith('.css') ||
     path.endsWith('.webmanifest') ||
-    path.endsWith('sw.js?v=138') ||
+    path.endsWith('sw.js?v=139') ||
     path === '/' || path.endsWith('/');
   e.respondWith(isAppCode ? networkFirst(e) : cacheFirst(e));
 });

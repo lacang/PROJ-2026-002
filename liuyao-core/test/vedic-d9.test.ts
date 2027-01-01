@@ -1,5 +1,5 @@
 /**
- * D9 上升 + 分盘十二宫 + Panchanga 五要素 + 合参接口 的核对测试
+ * D9 上升 + 分盘十二宫 + Panchanga 五要素 的核对测试
  *
  * 为什么这么测
  * ------------
@@ -9,12 +9,10 @@
  *      独立实现一遍，与库里「每 3°20′ 一分取模」的写法互校；
  *   ② 十二宫：每宫星座必须 = D9 上升 + i，九曜各落一宫且与自身 D9 星座自洽；
  *   ③ Panchanga：拿「新月 / 上弦 / 满月」三个真实月相时刻做锚（这些时刻与历法无关，可独立核），
- *      再验 Tithi/Karana 的整圈边界；
- *   ④ 合参：只验结构与该有的档位，不验吉凶话术。
+ *      再验 Tithi/Karana 的整圈边界。
  */
 import { describe, it, expect } from 'vitest';
 import { paipanVedic, navamshaSign, dasamsaSign, saptamsaSign, panchangaOf } from '../src/vedic.js';
-import { comparePans, natalGradeOf } from '../../app/js/verdicts.js';
 
 const BJ = { lat: 39.9042, lonEast: 116.4074, utcOffsetHours: 8 };
 
@@ -244,99 +242,5 @@ describe('Panchanga 五要素：与天文锚点手算对照', () => {
     expect(noon.panchanga.vara.sunrise).toMatch(/^\d{2}:\d{2}$/);
     expect(noon.panchanga.vara.lord).toBe('saturn');
     expect(early.panchanga.vara.lord).toBe('venus');
-  });
-});
-
-describe('合参面板接口：分轨对照的返回结构', () => {
-  const mk = (key: string, track: 'question' | 'natal', stance: 'yes' | 'no' | 'flat' | null, grade: 'strong' | 'mid' | 'weak' | null) =>
-    ({ key, name: key, track, answered: true, stance, grade, level: null });
-
-  it('结构齐全：tracks 两轨、三态数组、强度与理由', () => {
-    const r = comparePans([mk('梅花', 'question', 'yes', null), mk('奇门', 'question', 'yes', null)]);
-    expect(r.tracks.map((t) => t.key)).toEqual(['question', 'natal']);
-    for (const t of r.tracks) {
-      expect(t).toHaveProperty('answered');
-      expect(t).toHaveProperty('pairs');
-      expect(Array.isArray(t.same)).toBe(true);
-      expect(Array.isArray(t.none)).toBe(true);
-      expect(Array.isArray(t.clash)).toBe(true);
-      expect(['强', '中', '弱']).toContain(t.strength);
-    }
-    expect(r).toHaveProperty('strength');
-    expect(r).toHaveProperty('why');
-    expect(Array.isArray(r.same)).toBe(true);
-    expect(Array.isArray(r.none)).toBe(true);
-    expect(Array.isArray(r.clash)).toBe(true);
-  });
-
-  it('问事轨两盘同向 → 中；只有一盘 → 弱且记「无法交叉」', () => {
-    const two = comparePans([mk('梅花', 'question', 'yes', null), mk('奇门', 'question', 'yes', null)]);
-    expect(two.tracks[0].strength).toBe('中');
-    expect(two.tracks[0].same).toHaveLength(1);
-
-    const one = comparePans([mk('梅花', 'question', 'yes', null)]);
-    expect(one.tracks[0].strength).toBe('弱');
-    expect(one.tracks[0].none[0]).toContain('无法交叉');
-    expect(one.strength).toBe('弱');
-  });
-
-  it('方向相反 → 冲突，强度不得为强或中', () => {
-    const r = comparePans([mk('梅花', 'question', 'yes', null), mk('奇门', 'question', 'no', null)]);
-    expect(r.tracks[0].clash).toHaveLength(1);
-    expect(r.tracks[0].strength).toBe('弱');
-    expect(r.strength).toBe('弱');
-  });
-
-  it('本命轨三盘档位一致 → 最高只记「中」，并说明三盘同源非独立互证', () => {
-    const pans = [
-      mk('八字', 'natal', null, 'strong'),
-      mk('紫微', 'natal', null, 'strong'),
-      mk('西方', 'natal', null, 'strong'),
-    ];
-    const r = comparePans(pans);
-    const natal = r.tracks.find((t) => t.key === 'natal')!;
-    expect(natal.same).toHaveLength(3);
-    expect(natal.strength).toBe('中');            // 同源三盘不得抬到「强」
-    expect(natal.why).toContain('独立');
-    expect(r.strength).toBe('中');
-    expect(r.strongest).toBe('本命轨');
-    // 跨轨不混：问事轨无结果，仍记弱
-    expect(r.tracks.find((t) => t.key === 'question')!.strength).toBe('弱');
-  });
-
-  it('本命轨一强一弱 → 冲突；有中平的一对记无关', () => {
-    const c = comparePans([mk('八字', 'natal', null, 'strong'), mk('紫微', 'natal', null, 'weak')]);
-    expect(c.tracks[1].clash).toHaveLength(1);
-    const n = comparePans([mk('八字', 'natal', null, 'strong'), mk('紫微', 'natal', null, 'mid')]);
-    expect(n.tracks[1].clash).toHaveLength(0);
-    expect(n.tracks[1].none.join()).toContain('中平');
-  });
-
-  it('两盘都判「平」记同向（无明显方向），吉对平记无关而非冲突', () => {
-    const flat = comparePans([mk('梅花', 'question', 'flat', null), mk('奇门', 'question', 'flat', null)]);
-    expect(flat.tracks[0].same).toHaveLength(1);
-    expect(flat.tracks[0].same[0]).toContain('平');
-    expect(flat.tracks[0].clash).toHaveLength(0);
-    const mix = comparePans([mk('梅花', 'question', 'yes', null), mk('奇门', 'question', 'flat', null)]);
-    expect(mix.tracks[0].clash).toHaveLength(0);
-    expect(mix.tracks[0].none).toHaveLength(1);
-    expect(mix.tracks[0].strength).toBe('弱');
-  });
-
-  it('未接入（answered=false）的盘不进任何一轨计数', () => {
-    const r = comparePans([
-      mk('梅花', 'question', 'yes', null),
-      { key: '六爻', name: '六爻', track: 'question', answered: false, stance: null, grade: null, level: null },
-    ]);
-    expect(r.tracks[0].answered).toBe(1);
-    expect(r.tracks[0].same).toHaveLength(0);
-  });
-
-  it('natalGradeOf：结论档位 → 命轨可比档', () => {
-    expect(natalGradeOf(2)).toBe('strong');
-    expect(natalGradeOf(1)).toBe('strong');
-    expect(natalGradeOf(0)).toBe('mid');
-    expect(natalGradeOf(-1)).toBe('weak');
-    expect(natalGradeOf(null)).toBeNull();
   });
 });

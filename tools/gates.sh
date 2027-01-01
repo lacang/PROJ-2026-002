@@ -79,9 +79,7 @@ run_all() {
   step "业务随机零 Math.random 扫描" node tools/scan-no-math-random.mjs || return 1
   step "物理真随机引擎自测" node tools/test-trng.mjs || return 1
 
-  # ---- 1e. 多盘和参纯函数与聚合自测 ----
-  # 两大模式、共识/分歧/加权、TRNG 优先与 crypto 拒绝采样、解盘包与历史。
-  step "多盘和参自测" node tools/test-hecan.mjs || return 1
+  step "单盘入口与多盘下架回归" node tools/test-hecan.mjs || return 1
 
   # ---- 2. vendor 产物是否与 liuyao-core/src 同步（防"src 改了 vendor 没重建"漂移） ----
   step "vendor 产物同步" node tools/build-vendor.mjs --check || return 1
@@ -97,9 +95,6 @@ run_all() {
   else
     step "真实浏览器启动" node tools/verify-browser.mjs || return 1
   fi
-
-  # ---- 多盘和参实际交互、故障注入与离线 ----
-  step "多盘和参交互测试" node tools/test-hecan-ui.mjs || return 1
 
   # ---- 4b. 经典板块交互测试（真实点击） ----
   # 「问题不影响抽取」这条产品承诺只能靠同一序号 + 不同问题的对照点击证明。

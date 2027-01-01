@@ -7,12 +7,12 @@
 // 一律交给内核 `resolvePaipanTime`（liuyao-core/src/timeSync.ts），与本项目其它盘同一行代码：
 //   · 日柱、时柱、占时支三者同源 —— 占时支直接取「时柱的地支」，不再由小时数除 2 得来；
 //   · 真正用于起课的瞬时取 `utcMs`（太阳黄经/月将也吃它），不依赖浏览器本机时区。
-import { nowDate, nowGeoArgs, cfg, BIRTH, fmtMoment } from './state.js?v=138';
-import { guard, renderWarnings } from './errors.js?v=138'; // 错误边界（P0-2）：渲染抛错不再白屏
-import { gateHTML, stage, foldVerdict, isCasted } from './ritual.js?v=138';
-import { shouyeTianxiang, resolvePaipanTime } from '../vendor/liuyao-core.js?v=138';
-import { timeBasis } from './timebasis.js?v=138';
-import { T } from './tipview.js?v=138';
+import { nowDate, nowGeoArgs, cfg, BIRTH, fmtMoment } from './state.js?v=139';
+import { guard, renderWarnings } from './errors.js?v=139'; // 错误边界（P0-2）：渲染抛错不再白屏
+import { gateHTML, stage, foldVerdict, isCasted } from './ritual.js?v=139';
+import { shouyeTianxiang, resolvePaipanTime } from '../vendor/liuyao-core.js?v=139';
+import { timeBasis } from './timebasis.js?v=139';
+import { T } from './tipview.js?v=139';
 
 const ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
 const GAN = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
@@ -470,11 +470,6 @@ function verdict(r) {
           : { k: '宜止', d: '阻力很重，这件事现在不宜强推。', cls: 'bad' };
 
   return { level, pros, cons, rhythm, score };
-}
-
-/** 给多盘和参复用：沿用本页既有课体合参，不另造分数。 */
-export function daLiuRenVerdict(r) {
-  return verdict(r);
 }
 
 function __renderDaLiuRen(at = nowDate(), geo = nowGeoArgs()) {

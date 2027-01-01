@@ -10,9 +10,9 @@
 //    Martin of Spain《De geomantia》底本的系统性异文并列存档、绝不合成（见页底「流派」）。
 //  - 象征义属地占公有领域传统（Agrippa 1533 / Cattan 1591 Turner 英译本 / Ibn Khaldun 1377），
 //    现代整理本仅作编排参考。不拿现代流行网站规则冒充古原典。
-import { $, escapeHtml, toast } from './state.js?v=138';
-import { guard } from './errors.js?v=138'; // 错误边界（P0-2）：渲染抛错不再白屏
-import { randomInt, auditBadgeHTML, getLastAudit, requestMotionPermission } from './trng.js?v=138';
+import { $, escapeHtml, toast } from './state.js?v=139';
+import { guard } from './errors.js?v=139'; // 错误边界（P0-2）：渲染抛错不再白屏
+import { randomInt, auditBadgeHTML, getLastAudit, requestMotionPermission } from './trng.js?v=139';
 
 /* ============================ 16 符数据 ============================
  * rows = [火, 风, 水, 土]，自上而下；1=单点(奇/阳)，2=双点(偶/阴)。
@@ -157,11 +157,6 @@ function chartFromMothers(mothers) {
   f[15] = addFigs(f[0], f[14]);  // 超级法官 Super Judge（古法或用）
   if (!f[14].impartial) return null; // 法官必偶，否则重算
   return buildChart(f);
-}
-
-/** 给多盘和参复用：由已生成的四母推出整盘。随机撒点仍由调用方负责。 */
-export function geomancyFromMothers(mothers) {
-  return chartFromMothers(mothers);
 }
 
 export function castGeomancy() {
