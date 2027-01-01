@@ -1,0 +1,177 @@
+{
+  "version": 139,
+  "app": "钦天监 PWA",
+  "updated_at": "2027-01-01T16:50:11.489Z",
+  "git": {
+    "commit": "c05412f78052b87363f888c47cb1de58bb0e445b",
+    "commit_short": "c05412f",
+    "branch": "main",
+    "dirty": false,
+    "remotes": [
+      "origin\thttps://github.com/lacang/PROJ-2026-002.git (fetch)",
+      "origin\thttps://github.com/lacang/PROJ-2026-002.git (push)"
+    ]
+  },
+  "gates": {
+    "mode": "full",
+    "ok": true,
+    "total_seconds": 401,
+    "steps": [
+      {
+        "step": 1,
+        "name": "静态 ESM 模块图",
+        "ok": true,
+        "seconds": 15
+      },
+      {
+        "step": 2,
+        "name": "经典板块纯函数自测",
+        "ok": true,
+        "seconds": 1
+      },
+      {
+        "step": 3,
+        "name": "遇见板块自测",
+        "ok": true,
+        "seconds": 0
+      },
+      {
+        "step": 4,
+        "name": "业务随机零 Math.random 扫描",
+        "ok": true,
+        "seconds": 0
+      },
+      {
+        "step": 5,
+        "name": "物理真随机引擎自测",
+        "ok": true,
+        "seconds": 4
+      },
+      {
+        "step": 6,
+        "name": "单盘入口与多盘下架回归",
+        "ok": true,
+        "seconds": 1
+      },
+      {
+        "step": 7,
+        "name": "vendor 产物同步",
+        "ok": true,
+        "seconds": 34
+      },
+      {
+        "step": 8,
+        "name": "六爻核心正式测试",
+        "ok": true,
+        "seconds": 165
+      },
+      {
+        "step": 9,
+        "name": "真实浏览器启动",
+        "ok": true,
+        "seconds": 30
+      },
+      {
+        "step": 10,
+        "name": "经典板块交互测试",
+        "ok": true,
+        "seconds": 32
+      },
+      {
+        "step": 11,
+        "name": "遇见板块交互测试",
+        "ok": true,
+        "seconds": 29
+      },
+      {
+        "step": 12,
+        "name": "强制刷新与版本号",
+        "ok": true,
+        "seconds": 24
+      },
+      {
+        "step": 13,
+        "name": "主题标签正式数据合规",
+        "ok": true,
+        "seconds": 1
+      },
+      {
+        "step": 14,
+        "name": "SW 离线可用",
+        "ok": true,
+        "seconds": 28
+      },
+      {
+        "step": 15,
+        "name": "桩测 bundle 重建",
+        "ok": true,
+        "seconds": 4
+      },
+      {
+        "step": 16,
+        "name": "塔罗冒烟",
+        "ok": true,
+        "seconds": 2
+      },
+      {
+        "step": 17,
+        "name": "v111 桩测",
+        "ok": true,
+        "seconds": 2
+      },
+      {
+        "step": 18,
+        "name": "复现码 e2e（含 v1 兼容）",
+        "ok": true,
+        "seconds": 1
+      },
+      {
+        "step": 19,
+        "name": "塔罗数据",
+        "ok": true,
+        "seconds": 1
+      },
+      {
+        "step": 20,
+        "name": "塔罗视图",
+        "ok": true,
+        "seconds": 5
+      },
+      {
+        "step": 21,
+        "name": "塔罗 v120 回归",
+        "ok": true,
+        "seconds": 1
+      },
+      {
+        "step": 22,
+        "name": "AI 资料包快照一致性",
+        "ok": true,
+        "seconds": 3
+      }
+    ],
+    "initial_attempt": {
+      "step": 12,
+      "name": "强制刷新与版本号",
+      "ok": false,
+      "seconds": 18
+    },
+    "resumed_at": 12
+  },
+  "deploy": {
+    "app_id": null,
+    "deploy_history_id": null,
+    "status": "verify-only",
+    "version": 139,
+    "deployed_at": "2027-01-01T16:48:44.171581+00:00",
+    "remote_check": {
+      "coze_site": "skipped",
+      "github_pages": "ok"
+    },
+    "note": "v139"
+  },
+  "urls": [
+    "https://lacang.github.io/PROJ-2026-002/"
+  ],
+  "notes": "下架两版多盘，保留各独立排盘和用户已有的本机记录。发布检查第 12 步首次运行因页面刷新时重复点击未找到按钮而中断，同一版本原测试重试通过，并完成后续全部检查。云端核心测试单例超时设为 45 秒。 部署演练在默认 300 秒内未完成，临时延长等待时间后全程通过。线上首页和 sw.js 与发布内容一致，js/hecan/view.js、js/hecanview.js 均返回 404。"
+}
